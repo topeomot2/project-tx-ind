@@ -28,6 +28,8 @@
 /package.json          @topeomot2
 /pnpm-workspace.yaml   @topeomot2
 /turbo.json            @topeomot2
+/lefthook.yml          @topeomot2
+/.claude/              @topeomot2
 tsconfig.json          @topeomot2
 eslint.config.js       @topeomot2
 vitest*.config.ts      @topeomot2

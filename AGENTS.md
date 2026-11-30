@@ -17,6 +17,8 @@ apps/*/src/testing/  shared test fakes, e.g. in-memory adapters (fill-only)
 red/                 red proofs: new tests failed before the code (red/<topic>.json)
 compose.yaml         services the apps need (Postgres)
 factory.json         manifest: apps, their services, locked paths
+lefthook.yml         git hooks: the rules below, checked on commit and push
+.claude/settings.json Claude Code hooks: the same rules, on every edit
 docs/GLOSSARY.md     the words we use, and the ones we don't
 docs/rules/          typescript.md, tdd.md, testing.md
 .agents/skills/      write-specs, implement, tdd-contracts, codebase-design
@@ -39,27 +41,38 @@ pnpm services:up        # Postgres for local dev (pnpm services:down to stop)
 pnpm check:spec-ids     # every approved requirement has a test, and back
 pnpm check:locks        # this branch only changes what its kind of work may
 pnpm check:todos        # no todo is left, except on a draft spec PR
+pnpm spec:approved <n>  # the owner approved spec issue <n> (needs gh)
 pnpm red:record         # implementation: record that the new tests fail
 pnpm check:red          # the red proof holds: re-run before the code, tests fail
 pnpm test:mutation      # Stryker mutation testing (slow; nightly in CI)
 pnpm format             # Prettier
+pnpm hooks:check-edit <file>  # would this change break the rules here?
+pnpm hooks:check-pr --base <branch>  # does this PR have the right shape?
+pnpm hooks:done         # every check "Done means" needs, as CI runs them
 pnpm dev                # run apps in watch mode
 ```
 
 ## How work flows
 
-1. A **spec** says what must be true (`specs/`). A human approves it with
-   its contracts. A new requirement in an approved spec stays `[draft]`
-   until approved on its own (`specs/README.md`).
-2. **Planning** writes the interfaces (contracts and a stub that throws
+1. A **spec issue** proposes what must be true, with its contracts
+   (`.github/ISSUE_TEMPLATE/spec.md`). The owner discusses it and approves
+   it by adding the `approved` label. Only the owner's label counts:
+   `pnpm spec:approved <issue>` checks it, and hooks stop agents adding or
+   removing that label. Issues run no CI, so nothing fails while a spec
+   waits for approval.
+2. The approved **spec** goes into `specs/`, naming its issue
+   (`issue: <n>` in its header) and set to `status: approved`. A new
+   requirement in an approved spec stays `[draft]` until approved on its
+   own (`specs/README.md`).
+3. **Planning** writes the interfaces (contracts and a stub that throws
    `NotImplemented`) and one **todo** per requirement (`it.todo`, or
    `test.fixme` in E2E), named with its ID. Nothing fails, so CI is
    green. Skill: `write-specs`.
-3. **Implementation** turns every todo into a real test, commits, records
+4. **Implementation** turns every todo into a real test, commits, records
    a **red proof** that the new tests fail (`pnpm red:record`), commits
    it, then makes the tests pass in requirement ID order. Each commit
    names the requirements it turns green. Skill: `implement`.
-4. **Review** checks the work and does any refactoring.
+5. **Review** checks the work and does any refactoring.
 
 Both sides follow `tdd-contracts`. For module and interface design, use
 `codebase-design`. The short version is `docs/rules/tdd.md`.
@@ -116,10 +129,36 @@ CI enforces this on every pull request (`pnpm check:locks`,
 paths. If one is wrong, stop and raise a change request. See
 `docs/rules/tdd.md`.
 
+## Hooks
+
+The rules that a script can check run before work reaches CI, for every
+agent and every human. The logic lives once in `packages/checks`
+(`src/hooks.ts`), and three callers use it:
+
+- **Git hooks** (`lefthook.yml`, installed by `pnpm install`). Pre-commit
+  formats the staged files and refuses: commits on `main`, changes to
+  locked paths or proved tests on implementation branches, changed lines
+  in fill-only files, a red proof committed with other files, and code
+  before the red proof. Commit-msg: after the red proof, a commit names
+  the requirements it turns green. Pre-push: nothing goes to `main`, and
+  `pnpm hooks:done` passes.
+- **Claude Code hooks** (`.claude/settings.json`). Before an edit or shell
+  command: the same lock, fill-only and proved-test rules, plus no
+  approving a spec (`status: approved`, removing `[draft]`), no merging or
+  approving a PR, no PR of the wrong shape, no `--no-verify`. After an
+  edit: Prettier formats the file. On stop: `pnpm hooks:done` must pass;
+  after three tries Claude stops and reports to a human.
+- **Any other agent** calls the `pnpm hooks:*` scripts, and is caught by
+  the git hooks anyway.
+
+Never skip a hook (`--no-verify`, `LEFTHOOK=0`). CI still checks
+everything.
+
 ## Approval
 
 The owner's approval of a spec, its contracts and each PR is the real
-gate; agents never approve their own work. PRs that agents open can show
+gate; agents never approve their own work. A spec is approved on its spec
+issue, by the owner's `approved` label (`factory.json` "approvers"). PRs that agents open can show
 the owner as author, and GitHub does not let an author approve their own
 PR. So the `main` ruleset lets repository admins bypass the review, and
 the owner merges as admin after approving in writing (in the PR or the

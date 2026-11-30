@@ -24,12 +24,15 @@ Every spec starts with a front-matter block:
 ---
 id: HEALTH # prefix for every requirement ID in this file
 status: draft # draft | approved
+issue: 12 # the spec issue the owner approved (once approved)
 contracts: [Health] # schemas from @repo/contracts this spec relies on
 ---
 ```
 
 Tests are written only from an `approved` spec, and only for requirements
-that are not marked `[draft]`.
+that are not marked `[draft]`. The owner approves a spec on its spec issue
+by adding the `approved` label; the spec then names that issue
+(`issue: 12`), and `pnpm spec:approved 12` confirms it.
 
 ## Adding to an approved spec
 
