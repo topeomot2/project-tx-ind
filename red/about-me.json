@@ -1,0 +1,76 @@
+{
+  "commit": "935a227ef13649934fa3a6e080b8d334fa899fad",
+  "recordedAt": "2026-11-30T21:47:02.816Z",
+  "results": [
+    {
+      "id": "ACC-17",
+      "title": "ACC-17: register keeps the About Me",
+      "file": "apps/api/src/accounts.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "ACC-18",
+      "title": "ACC-18: register without an About Me gives an empty one",
+      "file": "apps/api/src/accounts.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "ACC-19",
+      "title": "ACC-19: update replaces the About Me and keeps the session",
+      "file": "apps/api/src/accounts.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "ACC-20",
+      "title": "ACC-20: update changes only that user's About Me",
+      "file": "apps/api/src/accounts.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "ACC-21",
+      "title": "ACC-21: About Me needs a valid token",
+      "file": "apps/api/src/accounts.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "WCL-15",
+      "title": "WCL-15: unexpected statuses throw for the About Me calls",
+      "file": "apps/web/src/client.property.test.ts",
+      "reason": "assertion",
+      "message": "Error: Property failed after 1 tests"
+    },
+    {
+      "id": "WCL-13",
+      "title": "WCL-13: about me sends the token and returns the About Me",
+      "file": "apps/web/src/client.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "WCL-14",
+      "title": "WCL-14: update about me sends the body and the token",
+      "file": "apps/web/src/client.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "WFORM-6",
+      "title": "WFORM-6: the register form checks the About Me",
+      "file": "apps/web/src/forms.test.ts",
+      "reason": "assertion",
+      "message": "AssertionError: expected {} to deeply equal { Object (aboutMe) }"
+    },
+    {
+      "id": "WFORM-7",
+      "title": "WFORM-7: the About Me form checks the length",
+      "file": "apps/web/src/forms.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    }
+  ]
+}

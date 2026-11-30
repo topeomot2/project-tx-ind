@@ -56,5 +56,35 @@ describe("api client", () => {
 });
 
 describe("api client About Me calls", () => {
-  it.todo("WCL-15: unexpected statuses throw for the About Me calls");
+  it("WCL-15: unexpected statuses throw for the About Me calls", async () => {
+    // The statuses each About Me call answers with a result (web-client.md).
+    const aboutMeExpected = {
+      aboutMe: [200, 401],
+      updateAboutMe: [200, 400, 401],
+    };
+    const aboutMeCalls = {
+      aboutMe: async (client: ApiClient) => client.aboutMe("T"),
+      updateAboutMe: async (client: ApiClient) =>
+        client.updateAboutMe("T", { aboutMe: "New" }),
+    };
+    const cases = fc
+      .tuple(
+        fc.constantFrom("aboutMe" as const, "updateAboutMe" as const),
+        fc.integer({ min: 200, max: 599 }),
+      )
+      .filter(([method, status]) => !aboutMeExpected[method].includes(status));
+
+    await fc.assert(
+      fc.asyncProperty(cases, async ([method, status]) => {
+        const json = [204, 205, 304].includes(status)
+          ? undefined
+          : { code: "internal_error", message: "Something went wrong." };
+        const fake = fakeFetch({ status, json });
+        const client = createApiClient({ baseUrl: "/api", fetch: fake.fetch });
+
+        await expect(aboutMeCalls[method](client)).rejects.toThrow(Error);
+        expect(fake.sent).toHaveLength(1);
+      }),
+    );
+  });
 });

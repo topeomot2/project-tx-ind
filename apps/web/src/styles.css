@@ -17,9 +17,15 @@ main {
   margin-bottom: 1rem;
 }
 
-input {
+input,
+textarea {
   padding: 0.5rem;
   font: inherit;
+}
+
+/* An About Me is plain text; keep the visitor's line breaks. */
+.about-me {
+  white-space: pre-wrap;
 }
 
 button {

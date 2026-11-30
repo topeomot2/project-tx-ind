@@ -157,11 +157,12 @@ export function createAccounts({
   }
 
   return {
-    async register({ name, email, password }) {
+    async register({ name, email, password, aboutMe = "" }) {
       const stored = await store.insertUser({
         name,
         email: email.toLowerCase(),
         passwordHash: await hashPassword(password),
+        aboutMe,
       });
       if (stored === "email_taken") {
         return { ok: false, code: "email_taken" };
@@ -209,11 +210,21 @@ export function createAccounts({
       await store.endSessions(user.id);
       return { ok: true, value: null };
     },
-    aboutMe() {
-      throw new Error("NotImplemented");
+    async aboutMe(token) {
+      const user = await userOf(token);
+      if (user === undefined) {
+        return { ok: false, code: "unauthenticated" };
+      }
+      const aboutMe = (await store.findAboutMe(user.id)) ?? "";
+      return { ok: true, value: { name: user.name, aboutMe } };
     },
-    updateAboutMe() {
-      throw new Error("NotImplemented");
+    async updateAboutMe(token, { aboutMe }) {
+      const user = await userOf(token);
+      if (user === undefined) {
+        return { ok: false, code: "unauthenticated" };
+      }
+      await store.setAboutMe(user.id, aboutMe);
+      return { ok: true, value: { name: user.name, aboutMe } };
     },
   };
 }

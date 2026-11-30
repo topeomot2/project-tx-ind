@@ -1,4 +1,7 @@
-import { RegisterRequestSchema } from "@repo/contracts";
+import {
+  RegisterRequestSchema,
+  UpdateAboutMeRequestSchema,
+} from "@repo/contracts";
 
 /** A message for each register form field that is not valid. */
 export interface RegisterErrors {
@@ -29,7 +32,12 @@ export function registerErrors(values: {
   const errors: RegisterErrors = {};
   for (const issue of result.error.issues) {
     const field = issue.path[0];
-    if (field === "name" || field === "email" || field === "password") {
+    if (
+      field === "name" ||
+      field === "email" ||
+      field === "password" ||
+      field === "aboutMe"
+    ) {
       errors[field] = messages[field];
     }
   }
@@ -37,8 +45,10 @@ export function registerErrors(values: {
 }
 
 /** Checks the About Me form. See specs/modules/web-forms.md. */
-export const aboutMeErrors: (values: { aboutMe: string }) => {
+export function aboutMeErrors(values: { aboutMe: string }): {
   aboutMe?: string;
-} = () => {
-  throw new Error("NotImplemented");
-};
+} {
+  return UpdateAboutMeRequestSchema.safeParse(values).success
+    ? {}
+    : { aboutMe: messages.aboutMe };
+}
