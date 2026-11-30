@@ -1,6 +1,8 @@
 import type { ApiClient } from "./client.ts";
 import { usePath } from "./navigation.ts";
+import { AboutMePage } from "./pages/AboutMePage.tsx";
 import { LogInPage } from "./pages/LogInPage.tsx";
+import { PersonalDetailsPage } from "./pages/PersonalDetailsPage.tsx";
 import { RegisterPage } from "./pages/RegisterPage.tsx";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage.tsx";
 import { WelcomePage } from "./pages/WelcomePage.tsx";
@@ -11,7 +13,7 @@ export interface AppProps {
   session: SessionStore;
 }
 
-/** The pages of specs/product/web.md, by path. */
+/** The pages of specs/product/web.md and about-me.md, by path. */
 export function App({ client, session }: AppProps) {
   const path = usePath();
   return (
@@ -22,6 +24,10 @@ export function App({ client, session }: AppProps) {
         <VerifyEmailPage client={client} />
       ) : path === "/login" ? (
         <LogInPage client={client} session={session} />
+      ) : path === "/about-me" ? (
+        <AboutMePage client={client} session={session} />
+      ) : path === "/personal-details" ? (
+        <PersonalDetailsPage client={client} session={session} />
       ) : (
         <WelcomePage client={client} session={session} />
       )}

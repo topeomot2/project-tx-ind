@@ -1,6 +1,7 @@
 ---
 id: UCON
 status: approved
+issue: 15
 contracts:
   [
     RegisterRequest,
@@ -10,6 +11,8 @@ contracts:
     ChangePasswordRequest,
     VerifyEmailRequest,
     ResendVerificationRequest,
+    AboutMe,
+    UpdateAboutMeRequest,
   ]
 ---
 
@@ -42,9 +45,12 @@ Everything a caller must know to use this module. Tests use only this.
 | `ChangePasswordRequestSchema`     | schema | Body of `PUT /users/me/password`           |
 | `VerifyEmailRequestSchema`        | schema | Body of `POST /email-verifications`        |
 | `ResendVerificationRequestSchema` | schema | Body of `POST /email-verifications/resend` |
+| `AboutMeTextSchema`               | schema | An About Me, as text                       |
+| `AboutMeSchema`                   | schema | Body of a `/users/me/about` answer         |
+| `UpdateAboutMeRequestSchema`      | schema | Body of `PUT /users/me/about`              |
 
 Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
-`NameSchema`, `EmailSchema` and `PasswordSchema`.
+`NameSchema`, `EmailSchema`, `PasswordSchema` and `AboutMeTextSchema`.
 
 - **Name** (`NameSchema`): outer spaces are trimmed, then 1 to 100
   characters; any characters; not unique. Parsing returns the trimmed
@@ -52,8 +58,15 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - **Password rules** (`PasswordSchema`): 15 to 128 characters, counted as
   Unicode code points (an emoji is one character); any characters; no
   composition rules.
-- `RegisterRequest` is `{ name, email, password }`; `password` follows the
-  password rules.
+- `RegisterRequest` is `{ name, email, password, aboutMe? }`; `password`
+  follows the password rules; `aboutMe` is optional and follows the About
+  Me rules.
+- **About Me** (`AboutMeTextSchema`): plain text; outer spaces are
+  trimmed, then 0 to 1000 characters, counted as Unicode code points.
+  Parsing returns the trimmed text.
+- `AboutMe` is `{ name, aboutMe }`. Strict.
+- `UpdateAboutMeRequest` is `{ aboutMe }`. Strict: any other key (such as
+  `email`, `name` or `password`) makes it invalid.
 - `User` is `{ id, name, email }`: `id` is a UUID. Strict: any other key
   (such as a password hash) makes it invalid.
 - `LogInRequest` is `{ email, password }`; `password` is any non-empty
@@ -150,12 +163,42 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - **Input:** `{ email: "ada@example.com" }`; `{ email: "ada" }`; `{}`
 - **Expected:** valid; invalid; invalid
 
+### UCON-14: AboutMeText trims and allows up to 1000 characters
+
+- **Input:** `"  Hi  "`; `""`; 1000 `"a"`s; 1001 `"a"`s; 1000 copies of
+  `"🔑"`; 1001 copies of `"🔑"`
+- **Expected:** valid with `"Hi"`; valid; valid; invalid; valid; invalid
+
+### UCON-15: RegisterRequest's aboutMe is optional
+
+- **Input:** the UCON-1 body; the same with `aboutMe: "Hi"`; with a
+  1001-character `aboutMe`; with `aboutMe: 5`
+- **Expected:** valid; valid; invalid; invalid
+
+### UCON-16: UpdateAboutMeRequest holds only aboutMe
+
+- **Input:** `{ aboutMe: "Hi" }`; `{}`; `{ aboutMe: "Hi" }` plus
+  `email: "eve@example.com"`; plus `name: "Eve"`; plus
+  `password: "a whole new password"`
+- **Expected:** valid; invalid; invalid; invalid; invalid
+
+### UCON-17: AboutMe is strict
+
+- **Input:** `{ name: "Ada Lovelace", aboutMe: "Hi" }`; the same with
+  `email: "ada@example.com"` added
+- **Expected:** valid; invalid
+
 ## Invariants
 
 ### UCON-9: Length alone decides whether a password follows the rules
 
 For every string, `PasswordSchema` accepts it exactly when it has 15 to
 128 code points.
+
+### UCON-18: Length alone decides whether an About Me is valid
+
+For every string, `AboutMeTextSchema` accepts it exactly when its trimmed
+form has at most 1000 code points.
 
 ## Open questions
 

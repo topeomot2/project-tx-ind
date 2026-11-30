@@ -1,16 +1,21 @@
-import { RegisterRequestSchema } from "@repo/contracts";
+import {
+  RegisterRequestSchema,
+  UpdateAboutMeRequestSchema,
+} from "@repo/contracts";
 
 /** A message for each register form field that is not valid. */
 export interface RegisterErrors {
   name?: string;
   email?: string;
   password?: string;
+  aboutMe?: string;
 }
 
 const messages = {
   name: "Enter a name of 1 to 100 characters.",
   email: "Enter a valid email address.",
   password: "A password has 15 to 128 characters.",
+  aboutMe: "About me has at most 1000 characters.",
 } as const;
 
 /** Checks the register form. See specs/modules/web-forms.md. */
@@ -18,6 +23,7 @@ export function registerErrors(values: {
   name: string;
   email: string;
   password: string;
+  aboutMe?: string;
 }): RegisterErrors {
   const result = RegisterRequestSchema.safeParse(values);
   if (result.success) {
@@ -26,9 +32,23 @@ export function registerErrors(values: {
   const errors: RegisterErrors = {};
   for (const issue of result.error.issues) {
     const field = issue.path[0];
-    if (field === "name" || field === "email" || field === "password") {
+    if (
+      field === "name" ||
+      field === "email" ||
+      field === "password" ||
+      field === "aboutMe"
+    ) {
       errors[field] = messages[field];
     }
   }
   return errors;
+}
+
+/** Checks the About Me form. See specs/modules/web-forms.md. */
+export function aboutMeErrors(values: { aboutMe: string }): {
+  aboutMe?: string;
+} {
+  return UpdateAboutMeRequestSchema.safeParse(values).success
+    ? {}
+    : { aboutMe: messages.aboutMe };
 }

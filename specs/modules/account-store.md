@@ -1,6 +1,7 @@
 ---
 id: STORE
 status: approved
+issue: 15
 contracts: []
 ---
 
@@ -26,7 +27,8 @@ Everything a caller must know to use this module. Tests use only this.
 | `createPostgresAccountStore` | function | `createPostgresAccountStore(url)`: an `AccountStore` plus `migrate()` and `close()` |
 
 - `migrate()`: creates the tables if they are missing, and adds the
-  `email_verified` column (default `false`) to an older `users` table. Safe to run
+  `email_verified` column (default `false`) and the `about_me` column
+  (text, default `''`) to an older `users` table. Safe to run
   more than once, and at every start.
 - `close()`: closes all connections.
 - Every `AccountStore` method behaves as `accounts.md` says.
@@ -101,6 +103,24 @@ each other.
   `takeVerification("t8")` twice; `takeVerification("unknown")`
 - **Expected:** `{ userId: id, expiresAt: <that Date> }`; `undefined`;
   `undefined`
+
+### STORE-9: The About Me given at insert can be found
+
+- **Input:** insert `store9@example.com` with `aboutMe: "Nine"`, and
+  `store9b@example.com` with no `aboutMe`; `findAboutMe` for each
+- **Expected:** `"Nine"`; `""`
+
+### STORE-10: setAboutMe replaces the About Me and nothing else
+
+- **Input:** insert a user with `"h1"` and `aboutMe: "Before"`;
+  `setAboutMe(id, "Ten")`; `findAboutMe(id)` and `findUserById(id)`
+- **Expected:** `"Ten"`; the user with `passwordHash: "h1"` and
+  `tokenVersion: 0`
+
+### STORE-11: An unknown user has no About Me
+
+- **Input:** `findAboutMe(<a new UUID>)`
+- **Expected:** `undefined`
 
 ## Invariants
 

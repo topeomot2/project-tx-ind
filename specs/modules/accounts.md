@@ -1,7 +1,17 @@
 ---
 id: ACC
 status: approved
-contracts: [RegisterRequest, User, LogInRequest, Session, ChangePasswordRequest]
+issue: 15
+contracts:
+  [
+    RegisterRequest,
+    User,
+    LogInRequest,
+    Session,
+    ChangePasswordRequest,
+    AboutMe,
+    UpdateAboutMeRequest,
+  ]
 ---
 
 # Accounts
@@ -23,13 +33,13 @@ Everything a caller must know to use this module. Tests use only this.
 
 ### Exports
 
-| Export           | Kind     | Summary                                                                 |
-| ---------------- | -------- | ----------------------------------------------------------------------- |
-| `createAccounts` | function | `createAccounts({ store, now, jwtSecret, passwords })`: an `Accounts`   |
-| `Accounts`       | type     | `register`, `logIn`, `authenticate`, `changePassword`, `logOut` (below) |
-| `AccountStore`   | type     | What accounts needs from storage (the seam)                             |
-| `StoredUser`     | type     | `{ id, name, email, passwordHash, tokenVersion }`                       |
-| `Result`         | type     | `{ ok: true, value } \| { ok: false, code }`                            |
+| Export           | Kind     | Summary                                                                                             |
+| ---------------- | -------- | --------------------------------------------------------------------------------------------------- |
+| `createAccounts` | function | `createAccounts({ store, now, jwtSecret, passwords })`: an `Accounts`                               |
+| `Accounts`       | type     | `register`, `logIn`, `authenticate`, `changePassword`, `logOut`, `aboutMe`, `updateAboutMe` (below) |
+| `AccountStore`   | type     | What accounts needs from storage (the seam)                                                         |
+| `StoredUser`     | type     | `{ id, name, email, passwordHash, tokenVersion }`                                                   |
+| `Result`         | type     | `{ ok: true, value } \| { ok: false, code }`                                                        |
 
 `Accounts` (all async):
 
@@ -40,6 +50,8 @@ Everything a caller must know to use this module. Tests use only this.
 | `authenticate(token)`                          | `User \| undefined`                                              |
 | `changePassword(token, ChangePasswordRequest)` | `Result<Session, "unauthenticated" \| "invalid_credentials">`    |
 | `logOut(token)`                                | `Result<null, "unauthenticated">`                                |
+| `aboutMe(token)`                               | `Result<AboutMe, "unauthenticated">`                             |
+| `updateAboutMe(token, UpdateAboutMeRequest)`   | `Result<AboutMe, "unauthenticated">`                             |
 
 `now: () => Date` is the clock, `store: AccountStore` the storage, and
 `jwtSecret: string` the HS256 signing key.
@@ -48,7 +60,7 @@ Everything a caller must know to use this module. Tests use only this.
 
 | Method                                                 | Does                                                                                                                |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `insertUser({ name, email, passwordHash })`            | Adds a user with a new UUID, `tokenVersion: 0` and `emailVerified: false`; returns `StoredUser`, or `"email_taken"` |
+| `insertUser({ name, email, passwordHash, aboutMe? })`  | Adds a user with a new UUID, `tokenVersion: 0` and `emailVerified: false`; returns `StoredUser`, or `"email_taken"` |
 | `findUserByEmail(email)`                               | `StoredUser \| undefined`; exact match                                                                              |
 | `findUserById(id)`                                     | `StoredUser \| undefined`                                                                                           |
 | `setPasswordHash(userId, passwordHash)`                | Replaces the hash and adds 1 to `tokenVersion`; returns the updated `StoredUser`                                    |
@@ -56,6 +68,8 @@ Everything a caller must know to use this module. Tests use only this.
 | `markEmailVerified(userId)`                            | Sets `emailVerified: true`                                                                                          |
 | `insertVerification({ userId, tokenHash, expiresAt })` | Stores one verification link (`verification.md`)                                                                    |
 | `takeVerification(tokenHash)`                          | Deletes and returns `{ userId, expiresAt }`, or `undefined`                                                         |
+| `findAboutMe(userId)`                                  | The user's About Me, `""` if none was given; `undefined` for an unknown user                                        |
+| `setAboutMe(userId, aboutMe)`                          | Replaces the About Me; changes nothing else, `tokenVersion` included                                                |
 
 Rules a caller can rely on:
 
@@ -77,16 +91,21 @@ Rules a caller can rely on:
 - Logging out bumps `tokenVersion` too, so every token of that user
   stops working, on every device. The password does not change.
 - The store only ever gets a password hash, never the password.
+- `register` stores the request's `aboutMe` (already trimmed by the
+  contract), or `""` when it has none. `StoredUser` does not hold it; the
+  store keeps it beside the user (`findAboutMe`, `setAboutMe`).
+- `aboutMe` and `updateAboutMe` give the token's user's name and About
+  Me. Updating does not bump `tokenVersion`, so every token keeps working.
 
 ### Error modes
 
-| Situation                                                         | Result                                                                                     |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Register an email that exists, in any case                        | `{ ok: false, code: "email_taken" }`                                                       |
-| Log in with a wrong password or unknown email                     | `{ ok: false, code: "invalid_credentials" }`                                               |
-| Token malformed, wrongly signed, expired or from an older version | `authenticate` returns `undefined`; `changePassword` and `logOut` return `unauthenticated` |
-| Wrong `currentPassword`                                           | `{ ok: false, code: "invalid_credentials" }`, nothing changes                              |
-| The store throws                                                  | The error is passed on to the caller                                                       |
+| Situation                                                         | Result                                                                                                                 |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Register an email that exists, in any case                        | `{ ok: false, code: "email_taken" }`                                                                                   |
+| Log in with a wrong password or unknown email                     | `{ ok: false, code: "invalid_credentials" }`                                                                           |
+| Token malformed, wrongly signed, expired or from an older version | `authenticate` returns `undefined`; `changePassword`, `logOut`, `aboutMe` and `updateAboutMe` return `unauthenticated` |
+| Wrong `currentPassword`                                           | `{ ok: false, code: "invalid_credentials" }`, nothing changes                                                          |
+| The store throws                                                  | The error is passed on to the caller                                                                                   |
 
 ### Configuration
 
@@ -192,6 +211,36 @@ their link.
   log in with her password
 - **Expected:** `{ ok: false, code: "email_not_verified" }`;
   `{ ok: false, code: "invalid_credentials" }`; `ok` with a `Session`
+
+### ACC-17: Register keeps the About Me
+
+- **Input:** register Ada with `aboutMe: "I write notes."`, log in,
+  `aboutMe(token)`
+- **Expected:** `ok` with `{ name: "Ada Lovelace", aboutMe: "I write notes." }`
+
+### ACC-18: Register without an About Me gives an empty one
+
+- **Input:** register Ada with no `aboutMe`, log in, `aboutMe(token)`
+- **Expected:** `ok` with `{ name: "Ada Lovelace", aboutMe: "" }`
+
+### ACC-19: Update replaces the About Me and keeps the session
+
+- **Input:** register and log in Ada; `updateAboutMe(token, { aboutMe: "New" })`;
+  then `aboutMe(token)`, `authenticate(token)` and log in with her password
+- **Expected:** `ok` with `{ name: "Ada Lovelace", aboutMe: "New" }`
+  twice; Ada's `User`; `ok` with a `Session`
+
+### ACC-20: Update changes only that user's About Me
+
+- **Input:** users A (`aboutMe: "A"`) and B (`aboutMe: "B"`) log in; A
+  calls `updateAboutMe` with `"A2"`; `aboutMe` with B's token
+- **Expected:** B's About Me is still `"B"`
+
+### ACC-21: About Me needs a valid token
+
+- **Input:** `aboutMe` and `updateAboutMe` with `"not-a-jwt"`, and with a
+  token after it has expired
+- **Expected:** `{ ok: false, code: "unauthenticated" }` each time
 
 ## Invariants
 
