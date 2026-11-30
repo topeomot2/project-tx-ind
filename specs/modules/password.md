@@ -19,10 +19,17 @@ Everything a caller must know to use this module. Tests use only this.
 
 ### Exports
 
-| Export           | Kind     | Summary                                                            |
-| ---------------- | -------- | ------------------------------------------------------------------ |
-| `hashPassword`   | function | `hashPassword(password)`: `Promise<string>`, a salted hash         |
-| `verifyPassword` | function | `verifyPassword(password, hash)`: `Promise<boolean>`; never throws |
+| Export                 | Kind     | Summary                                                                    |
+| ---------------------- | -------- | -------------------------------------------------------------------------- |
+| `hashPassword`         | function | `hashPassword(password)`: `Promise<string>`, a salted hash                 |
+| `verifyPassword`       | function | `verifyPassword(password, hash)`: `Promise<boolean>`; never throws         |
+| `createPasswordHasher` | function | `createPasswordHasher(settings)`: a `PasswordHasher` hashing at `settings` |
+| `productionSettings`   | const    | The scrypt setting production hashes with                                  |
+| `PasswordHasher`       | type     | `{ hashPassword, verifyPassword }`, as above                               |
+| `PasswordSettings`     | type     | `{ N, r, p }`: scrypt's cost settings                                      |
+
+`hashPassword` and `verifyPassword` are the production hasher's:
+`createPasswordHasher(productionSettings)`.
 
 ### Error modes
 
@@ -32,9 +39,12 @@ Everything a caller must know to use this module. Tests use only this.
 
 ### Configuration
 
-- scrypt from `node:crypto`, no new dependency: `N = 2^15`, `r = 8`,
-  `p = 3` (an OWASP-listed setting, about 32 MiB per hash), a 16-byte
-  random salt, a 32-byte key.
+- scrypt from `node:crypto`, no new dependency. `productionSettings` is
+  `N = 2^15`, `r = 8`, `p = 3` (an OWASP-listed setting, about 32 MiB per
+  hash), with a 16-byte random salt and a 32-byte key.
+- Tests may hash at a much lower cost (`src/testing/test-passwords.ts`:
+  `N = 2^10`, `r = 8`, `p = 1`) so they run fast; their passwords are fake.
+  Production code always uses `productionSettings`.
 - The hash string carries its own settings and salt, so the settings can
   change later and old hashes still verify. Its exact format is not part
   of the interface.
@@ -73,6 +83,16 @@ Everything a caller must know to use this module. Tests use only this.
   `"first password here"`
 - **Expected:** `true` both times
 
+### PWD-8: Production hashes with the OWASP setting, and any setting's hash verifies
+
+- **Input:** `productionSettings`; then `verifyPassword("correct horse
+battery", h)` and `verifyPassword("correct horse batterY", h)`, where `h`
+  is made by `createPasswordHasher({ N: 1024, r: 8, p: 1 })`
+- **Expected:** `{ N: 32768, r: 8, p: 3 }`; then `true`, `false`
+- **Why:** tests hash at a low cost, so a slip that weakens production must
+  fail a test; and a hash carries its own settings, so a setting can change
+  without breaking stored hashes.
+
 ## Invariants
 
 ### PWD-5: Every password verifies against its own hash
@@ -84,8 +104,8 @@ For every string of 1 to 128 code points, `verifyPassword(p, await hashPassword(
 For every two different strings `p` and `q` of 1 to 128 code points whose NFKC forms differ,
 `verifyPassword(q, await hashPassword(p))` is `false`.
 
-Hashing is slow on purpose, so these two run with few generated inputs
-(for example `numRuns: 10`).
+They hold for any setting, so their tests use the cheap test hasher, with
+few generated inputs (for example `numRuns: 10`).
 
 ## Safeguards
 

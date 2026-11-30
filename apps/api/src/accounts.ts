@@ -8,7 +8,7 @@ import type {
 import { randomUUID } from "node:crypto";
 import { sign, verify } from "hono/jwt";
 import { z } from "zod";
-import { hashPassword, verifyPassword } from "./password.ts";
+import type { PasswordHasher } from "./password.ts";
 
 const sessionSeconds = 24 * 60 * 60;
 
@@ -18,13 +18,6 @@ const ClaimsSchema = z.object({
   ver: z.number().int(),
   exp: z.number(),
 });
-
-let dummy: Promise<string> | undefined;
-/** A hash no password matches, made once, for logins with unknown emails. */
-function dummyHash(): Promise<string> {
-  dummy ??= hashPassword(randomUUID());
-  return dummy;
-}
 
 /** The outcome of an operation that can fail in an expected way. */
 export type Result<T, E extends string> =
@@ -91,6 +84,8 @@ export interface AccountsDeps {
   now: () => Date;
   /** HS256 signing key, at least 32 characters. */
   jwtSecret: string;
+  /** Hashes and checks passwords: the production hasher outside tests. */
+  passwords: PasswordHasher;
 }
 
 /** Accounts over a store. See specs/modules/accounts.md. */
@@ -98,7 +93,18 @@ export function createAccounts({
   store,
   now,
   jwtSecret,
+  passwords: { hashPassword, verifyPassword },
 }: AccountsDeps): Accounts {
+  let dummy: Promise<string> | undefined;
+  /**
+   * A hash no password matches, made once with the same hasher, for log
+   * ins with unknown emails.
+   */
+  function dummyHash(): Promise<string> {
+    dummy ??= hashPassword(randomUUID());
+    return dummy;
+  }
+
   /** A session for a user, valid for 24 hours from now(). */
   async function issueSession(user: StoredUser): Promise<Session> {
     const iat = Math.floor(now().getTime() / 1000);

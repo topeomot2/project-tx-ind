@@ -25,7 +25,7 @@ Everything a caller must know to use this module. Tests use only this.
 
 | Export           | Kind     | Summary                                                                 |
 | ---------------- | -------- | ----------------------------------------------------------------------- |
-| `createAccounts` | function | `createAccounts({ store, now, jwtSecret })`: an `Accounts`              |
+| `createAccounts` | function | `createAccounts({ store, now, jwtSecret, passwords })`: an `Accounts`   |
 | `Accounts`       | type     | `register`, `logIn`, `authenticate`, `changePassword`, `logOut` (below) |
 | `AccountStore`   | type     | What accounts needs from storage (the seam)                             |
 | `StoredUser`     | type     | `{ id, name, email, passwordHash, tokenVersion }`                       |
@@ -92,11 +92,14 @@ Rules a caller can rely on:
 
 - `jwtSecret`: at least 32 characters. `server.ts` reads it from
   `JWT_SECRET` through `parseEnv`.
+- `passwords`: a `PasswordHasher` (`specs/modules/password.md`).
+  `server.ts` passes `createPasswordHasher(productionSettings)`; tests pass
+  the cheap `testPasswords` from `src/testing/`.
 
 ## Examples
 
 Unit tests use the shared in-memory `AccountStore` (`src/testing/`), a
-fixed clock and a fixed test secret. Unless an example says otherwise, the
+fixed clock, a fixed test secret and the cheap test hasher. Unless an example says otherwise, the
 store marks new users verified (`verifyOnInsert`), as if they had used
 their link.
 
@@ -206,7 +209,8 @@ the tokens differ.
 ## Safeguards
 
 - `logIn` does the same hashing work whether or not the email has an
-  account, so response time does not reveal which emails exist: timing
+  account (the stand-in hash for an unknown email comes from the same
+  `passwords` hasher), so response time does not reveal which emails exist: timing
   tests are not deterministic.
 
 ## Open questions

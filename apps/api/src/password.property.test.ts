@@ -1,11 +1,13 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "./password.ts";
+import { testPasswords } from "./testing/test-passwords.ts";
+
+// The properties hold for any setting, so they use the cheap test hasher.
+const { hashPassword, verifyPassword } = testPasswords;
 
 /** 1 to 128 code points of any kind. */
 const password = fc.string({ unit: "binary", minLength: 1, maxLength: 128 });
 
-// Hashing is slow on purpose (about 32 MiB of work each), so few runs.
 const slow = { numRuns: 10 };
 
 describe("password hashing properties", () => {
