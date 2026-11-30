@@ -1,9 +1,11 @@
 import {
   SessionSchema,
   UserSchema,
+  type AboutMe,
   type LogInRequest,
   type RegisterRequest,
   type Session,
+  type UpdateAboutMeRequest,
   type User,
 } from "@repo/contracts";
 import type { z } from "zod";
@@ -24,6 +26,11 @@ export interface ApiClient {
   logOut(token: string): Promise<Result<null, "unauthenticated">>;
   verifyEmail(token: string): Promise<Result<null, "invalid_token">>;
   resendVerification(email: string): Promise<null>;
+  aboutMe(token: string): Promise<Result<AboutMe, "unauthenticated">>;
+  updateAboutMe(
+    token: string,
+    request: UpdateAboutMeRequest,
+  ): Promise<Result<AboutMe, "unauthenticated" | "validation_failed">>;
 }
 
 export interface ApiClientDeps {
@@ -140,6 +147,12 @@ export function createApiClient({ baseUrl, fetch }: ApiClientDeps): ApiClient {
         throw unexpected("POST", "/email-verifications/resend", response);
       }
       return null;
+    },
+    aboutMe() {
+      throw new Error("NotImplemented");
+    },
+    updateAboutMe() {
+      throw new Error("NotImplemented");
     },
   };
 }

@@ -4,7 +4,7 @@ import { registerErrors, type RegisterErrors } from "../forms.ts";
 import { navigate } from "../navigation.ts";
 import { somethingWentWrong } from "./messages.ts";
 
-type Field = keyof RegisterErrors;
+type Field = Exclude<keyof RegisterErrors, "aboutMe">;
 
 const labels: Record<Field, string> = {
   name: "Name",

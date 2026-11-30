@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import { createApiClient, type ApiClient } from "./client.ts";
 import { fakeFetch } from "./testing/fake-fetch.ts";
 
+/** The methods WCL-9 covers; WCL-15 covers the About Me calls. */
+type Method = Exclude<keyof ApiClient, "aboutMe" | "updateAboutMe">;
+
 /** The statuses each method answers with a result (web-client.md). */
-const expected: Record<keyof ApiClient, number[]> = {
+const expected: Record<Method, number[]> = {
   register: [201, 400, 409],
   logIn: [200, 401, 403],
   me: [200, 401],
@@ -13,24 +16,21 @@ const expected: Record<keyof ApiClient, number[]> = {
   resendVerification: [202],
 };
 
-const calls: Record<keyof ApiClient, (client: ApiClient) => Promise<unknown>> =
-  {
-    register: (client) =>
-      client.register({
-        name: "Ada Lovelace",
-        email: "ada@example.com",
-        password: "correct horse battery",
-      }),
-    logIn: (client) =>
-      client.logIn({ email: "ada@example.com", password: "x" }),
-    me: (client) => client.me("T"),
-    logOut: (client) => client.logOut("T"),
-    verifyEmail: (client) => client.verifyEmail("K"),
-    resendVerification: (client) =>
-      client.resendVerification("ada@example.com"),
-  };
+const calls: Record<Method, (client: ApiClient) => Promise<unknown>> = {
+  register: (client) =>
+    client.register({
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      password: "correct horse battery",
+    }),
+  logIn: (client) => client.logIn({ email: "ada@example.com", password: "x" }),
+  me: (client) => client.me("T"),
+  logOut: (client) => client.logOut("T"),
+  verifyEmail: (client) => client.verifyEmail("K"),
+  resendVerification: (client) => client.resendVerification("ada@example.com"),
+};
 
-const methods = Object.keys(expected) as (keyof ApiClient)[];
+const methods = Object.keys(expected) as Method[];
 
 describe("api client", () => {
   it("WCL-9: unexpected statuses throw", async () => {
@@ -53,4 +53,8 @@ describe("api client", () => {
       }),
     );
   });
+});
+
+describe("api client About Me calls", () => {
+  it.todo("WCL-15: unexpected statuses throw for the About Me calls");
 });

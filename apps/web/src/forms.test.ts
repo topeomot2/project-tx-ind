@@ -43,4 +43,7 @@ describe("register form checks", () => {
   it("WFORM-4: password length counts characters, not code units", () => {
     expect(registerErrors({ ...valid, password: "🔑".repeat(15) })).toEqual({});
   });
+
+  it.todo("WFORM-6: the register form checks the About Me");
+  it.todo("WFORM-7: the About Me form checks the length");
 });

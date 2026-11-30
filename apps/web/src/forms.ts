@@ -5,12 +5,14 @@ export interface RegisterErrors {
   name?: string;
   email?: string;
   password?: string;
+  aboutMe?: string;
 }
 
 const messages = {
   name: "Enter a name of 1 to 100 characters.",
   email: "Enter a valid email address.",
   password: "A password has 15 to 128 characters.",
+  aboutMe: "About me has at most 1000 characters.",
 } as const;
 
 /** Checks the register form. See specs/modules/web-forms.md. */
@@ -18,6 +20,7 @@ export function registerErrors(values: {
   name: string;
   email: string;
   password: string;
+  aboutMe?: string;
 }): RegisterErrors {
   const result = RegisterRequestSchema.safeParse(values);
   if (result.success) {
@@ -32,3 +35,10 @@ export function registerErrors(values: {
   }
   return errors;
 }
+
+/** Checks the About Me form. See specs/modules/web-forms.md. */
+export const aboutMeErrors: (values: { aboutMe: string }) => {
+  aboutMe?: string;
+} = () => {
+  throw new Error("NotImplemented");
+};

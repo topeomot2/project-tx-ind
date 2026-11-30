@@ -1,8 +1,10 @@
 import type {
+  AboutMe,
   ChangePasswordRequest,
   LogInRequest,
   RegisterRequest,
   Session,
+  UpdateAboutMeRequest,
   User,
 } from "@repo/contracts";
 import { randomUUID } from "node:crypto";
@@ -37,11 +39,15 @@ export interface StoredUser {
 
 /** What accounts needs from storage. The seam for tests. */
 export interface AccountStore {
-  /** Adds a user with a new UUID, tokenVersion 0 and emailVerified false. */
+  /**
+   * Adds a user with a new UUID, tokenVersion 0 and emailVerified false.
+   * A missing aboutMe is stored as "".
+   */
   insertUser(user: {
     name: string;
     email: string;
     passwordHash: string;
+    aboutMe?: string;
   }): Promise<StoredUser | "email_taken">;
   /** Exact match on the stored (lowercased) email. */
   findUserByEmail(email: string): Promise<StoredUser | undefined>;
@@ -62,6 +68,10 @@ export interface AccountStore {
   takeVerification(
     tokenHash: string,
   ): Promise<{ userId: string; expiresAt: Date } | undefined>;
+  /** The user's About Me ("" if none), or undefined for an unknown user. */
+  findAboutMe(userId: string): Promise<string | undefined>;
+  /** Replaces the About Me; changes nothing else, tokenVersion included. */
+  setAboutMe(userId: string, aboutMe: string): Promise<void>;
 }
 
 export interface Accounts {
@@ -77,6 +87,13 @@ export interface Accounts {
   ): Promise<Result<Session, "unauthenticated" | "invalid_credentials">>;
   /** Ends every token of the token's user. */
   logOut(token: string): Promise<Result<null, "unauthenticated">>;
+  /** The token's user's name and About Me. */
+  aboutMe(token: string): Promise<Result<AboutMe, "unauthenticated">>;
+  /** Replaces the token's user's About Me; every token keeps working. */
+  updateAboutMe(
+    token: string,
+    request: UpdateAboutMeRequest,
+  ): Promise<Result<AboutMe, "unauthenticated">>;
 }
 
 export interface AccountsDeps {
@@ -191,6 +208,12 @@ export function createAccounts({
       }
       await store.endSessions(user.id);
       return { ok: true, value: null };
+    },
+    aboutMe() {
+      throw new Error("NotImplemented");
+    },
+    updateAboutMe() {
+      throw new Error("NotImplemented");
     },
   };
 }

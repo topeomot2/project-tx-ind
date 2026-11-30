@@ -181,4 +181,7 @@ describe("api client", () => {
       email: "ada@example.com",
     });
   });
+
+  it.todo("WCL-13: about me sends the token and returns the About Me");
+  it.todo("WCL-14: update about me sends the body and the token");
 });

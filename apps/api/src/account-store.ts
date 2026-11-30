@@ -125,5 +125,11 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
       `;
       return row && { userId: row.user_id, expiresAt: row.expires_at };
     },
+    findAboutMe() {
+      throw new Error("NotImplemented");
+    },
+    setAboutMe() {
+      throw new Error("NotImplemented");
+    },
   };
 }

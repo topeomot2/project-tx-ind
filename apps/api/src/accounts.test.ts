@@ -323,3 +323,11 @@ describe("accounts and verified emails", () => {
     SessionSchema.parse(after.ok ? after.value : undefined);
   });
 });
+
+describe("accounts and About Me", () => {
+  it.todo("ACC-17: register keeps the About Me");
+  it.todo("ACC-18: register without an About Me gives an empty one");
+  it.todo("ACC-19: update replaces the About Me and keeps the session");
+  it.todo("ACC-20: update changes only that user's About Me");
+  it.todo("ACC-21: About Me needs a valid token");
+});

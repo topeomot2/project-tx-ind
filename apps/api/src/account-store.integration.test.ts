@@ -141,4 +141,8 @@ describe("Postgres account store", () => {
     expect(second).toBeUndefined();
     expect(unknown).toBeUndefined();
   });
+
+  it.todo("STORE-9: the About Me given at insert can be found");
+  it.todo("STORE-10: setAboutMe replaces the About Me and nothing else");
+  it.todo("STORE-11: an unknown user has no About Me");
 });
