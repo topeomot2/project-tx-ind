@@ -1,0 +1,13 @@
+{
+  "commit": "f7f0f357b4fb1cdcbd27934de2fd1fbae976b907",
+  "recordedAt": "2026-11-30T20:15:24.600Z",
+  "results": [
+    {
+      "id": "PWD-8",
+      "title": "PWD-8: a hash made with another setting still verifies",
+      "file": "apps/api/src/password.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    }
+  ]
+}
