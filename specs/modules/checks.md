@@ -42,10 +42,26 @@ Everything a caller must know to use this module. Tests use only this.
 | `todoTitles`        | function | Full titles of the todo tests in one test file                   |
 | `idsToProve`        | function | IDs a test file turned from todo (or nothing) into a real test   |
 | `todosAllowed`      | function | Todos may stay only on a draft spec PR                           |
+| `baseFor`           | function | The branch a branch's work is compared with                      |
+| `editProblems`      | function | Why a change to one file breaks the rules for a branch           |
+| `approvalProblems`  | function | Whether a spec change approves it, which only the owner does     |
+| `shellWriteTargets` | function | Files a shell command writes, moves or removes                   |
+| `commandProblems`   | function | Commands that skip the hooks or approve for the owner            |
+| `prProblems`        | function | Whether a pull request has the shape "Branches" asks for         |
+| `commitProblems`    | function | Whether a commit keeps the red proof's order                     |
+| `messageProblems`   | function | Whether a commit message names the requirements it turns green   |
+| `doneSteps`         | function | The checks "done means" runs on a branch                         |
 
 CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
 `pnpm check:todos`, `pnpm check:red`, and `pnpm red:record`, which writes
 the red proof that `pnpm check:red` checks.
+
+Hooks, which check the same rules before work reaches CI:
+`pnpm hooks:check-edit <file>...` (`--stdin` for proposed content),
+`pnpm hooks:check-commit`, `pnpm hooks:check-msg <file>`,
+`pnpm hooks:check-push`, `pnpm hooks:check-pr --base <branch>` and
+`pnpm hooks:done`. `lefthook.yml` runs them as git hooks; `.claude/settings.json`
+runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
 
 ### Error modes
 
@@ -244,6 +260,89 @@ CHK-25), not at the newest commit that changed a test.
 - **Input:** a proof for `ORD-1`, `ORD-2`, `ORD-2`; IDs to prove `ORD-3`,
   `ORD-1`, `ORD-2`, `ORD-0`
 - **Expected:** `ORD-0`, `ORD-3`
+
+### CHK-26: Implementation is compared with its spec branch
+
+- **Input:** `impl/orders`, `spec/orders`, `claude/fix-x`, `main`
+- **Expected:** `origin/spec/orders`, then `origin/main` for the rest
+- **Why:** an impl PR merges into `spec/<topic>`, so its fill-only tests
+  are compared with what planning wrote there.
+
+### CHK-27: An implementation edit may not touch a locked path, a proved test or an existing test line
+
+- **Input:** on `impl/orders`: a source file; a module spec; a unit test
+  the red proof covers; a unit test where a todo becomes a real test; the
+  same test with an existing line changed; a new unit test; and a hard
+  locked test under `packages/contracts`
+- **Expected:** no problem for the source file, the filled todo and the
+  new test; one problem each for the spec, the proved test, the changed
+  line and the contract test
+- **Why:** the same rules as `pnpm check:locks` and `pnpm check:red`,
+  refused before the edit is made instead of after the PR is opened.
+
+### CHK-28: Spec work may edit anything
+
+- **Input:** on `spec/orders`: a module spec, a proved test, a contract
+- **Expected:** no problems
+
+### CHK-29: Only the owner approves a spec
+
+- **Input:** a draft spec set to `status: approved`; a spec losing a
+  `[draft]` mark; a spec gaining a requirement and a `[draft]` mark
+- **Expected:** one problem; one problem; no problems
+- **Why:** agents never approve their own work (`AGENTS.md`, "Approval").
+
+### CHK-30: Finds the files a shell command writes
+
+- **Input:** `sed -i 's/a b/c/' specs/x.md`, `echo hi > a.txt 2>&1`,
+  `cat a | tee b.txt`, `mv a.ts b.ts && rm -f c.ts`, `git rm d.ts`,
+  `cp a.ts dir/`, `perl -pi -e 's/x/y/' e.ts`, `ls > /dev/null`,
+  `sed 's/x/y/' f.ts`
+- **Expected:** `specs/x.md`; `a.txt`; `b.txt`; `a.ts`, `b.ts`, `c.ts`;
+  `d.ts`; `dir/`; `e.ts`; nothing; nothing
+- **Why:** a shell edit must not get round the locked paths.
+
+### CHK-31: Refuses commands that skip the hooks or approve for the owner
+
+- **Input:** `git commit --no-verify -m x`, `git commit -nm x`,
+  `git push --no-verify`, `LEFTHOOK=0 git commit`, `gh pr merge 3`, `gh pr review 3 --approve`,
+  `gh api repos/o/r/pulls/3/merge`; and `git commit -m "no verify"`,
+  `gh pr review 3 --comment`, `git push -n` (a dry run)
+- **Expected:** a problem for each of the first six; none for the last
+  three
+
+### CHK-32: Pull requests have the branch shape
+
+- **Input:** `spec/orders` into `main`, draft and not; `impl/orders` into
+  `spec/orders` and into `main`; `claude/x` into `main` and into
+  `spec/orders`
+- **Expected:** problems for the spec PR that is not a draft, the impl PR
+  into `main` and `claude/x` into `main`; no problems for the rest
+
+### CHK-33: The red proof is committed on its own, after the tests and before any code
+
+- **Input:** a commit on `main`; on `impl/orders` with no proof yet: tests
+  only, the proof only, the proof with a test, a test with source code;
+  then with the proof committed: source code; and on `spec/orders`: source
+  code
+- **Expected:** problems for `main`, the proof with a test and the code
+  before the proof; no problems for the rest
+
+### CHK-34: Each commit after the red proof names the requirements it turns green
+
+- **Input:** on `impl/orders` with the proof committed: `ACC-3, ACC-4:
+check the password`, `check the password`, `ACC-3 check`, a merge
+  message, the proof's own commit; before the proof: `add tests`; on
+  `spec/orders`: `add spec`
+- **Expected:** problems for `check the password` and `ACC-3 check` only
+
+### CHK-35: Done runs the checks CI runs on the branch
+
+- **Input:** `spec/orders`, `impl/orders`, `main`
+- **Expected:** all three run `check`, `format:check`, `check:spec-ids`
+  and `check:todos`; todos allowed (`PR_DRAFT=true`) only on the spec
+  branch; `check:locks` on both branches but not `main`; `check:red` on
+  `impl/orders` only
 
 ## Invariants
 

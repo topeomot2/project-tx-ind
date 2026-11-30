@@ -71,8 +71,13 @@ what makes a good test.
 | Types are clean                            | `tsc --noEmit`, in `pnpm check`                      |
 | Every requirement has a test, and back     | `pnpm check:spec-ids`                                |
 | Tests catch real bugs                      | Stryker, nightly (`pnpm test:mutation`), report-only |
+| Red proof on its own, before any code      | Git pre-commit hook (`pnpm hooks:check-commit`)      |
+| Commits name the requirements turned green | Git commit-msg hook (`pnpm hooks:check-msg`)         |
+| Agents never approve or merge              | Claude Code hooks (`.claude/settings.json`)          |
 
-All run in `.github/workflows/`.
+All run in `.github/workflows/`. The git and Claude Code hooks
+(`AGENTS.md`, "Hooks") check the lock, fill-only, red proof order and
+commit message rules earlier, on each edit and commit.
 
 ## The red proof
 

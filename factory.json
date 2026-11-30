@@ -44,6 +44,8 @@
       "package.json",
       "pnpm-workspace.yaml",
       "turbo.json",
+      "lefthook.yml",
+      ".claude/**",
       "**/tsconfig.json",
       "**/eslint.config.js",
       "**/vitest*.config.ts",

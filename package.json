@@ -20,14 +20,22 @@
     "check:red": "node packages/checks/src/cli/red.ts",
     "check:todos": "node packages/checks/src/cli/todos.ts",
     "red:record": "node packages/checks/src/cli/red-record.ts",
+    "hooks:check-edit": "node packages/checks/src/cli/hooks/check-edit.ts",
+    "hooks:check-commit": "node packages/checks/src/cli/hooks/check-commit.ts",
+    "hooks:check-msg": "node packages/checks/src/cli/hooks/check-msg.ts",
+    "hooks:check-push": "node packages/checks/src/cli/hooks/check-push.ts",
+    "hooks:check-pr": "node packages/checks/src/cli/hooks/check-pr.ts",
+    "hooks:done": "node packages/checks/src/cli/hooks/done.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "services:up": "docker compose up -d --wait",
-    "services:down": "docker compose down"
+    "services:down": "docker compose down",
+    "prepare": "lefthook install"
   },
   "prettier": "@repo/config/prettier",
   "devDependencies": {
     "@repo/config": "workspace:*",
+    "lefthook": "catalog:",
     "prettier": "catalog:",
     "turbo": "catalog:"
   }

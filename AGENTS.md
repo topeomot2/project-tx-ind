@@ -17,6 +17,8 @@ apps/*/src/testing/  shared test fakes, e.g. in-memory adapters (fill-only)
 red/                 red proofs: new tests failed before the code (red/<topic>.json)
 compose.yaml         services the apps need (Postgres)
 factory.json         manifest: apps, their services, locked paths
+lefthook.yml         git hooks: the rules below, checked on commit and push
+.claude/settings.json Claude Code hooks: the same rules, on every edit
 docs/GLOSSARY.md     the words we use, and the ones we don't
 docs/rules/          typescript.md, tdd.md, testing.md
 .agents/skills/      write-specs, implement, tdd-contracts, codebase-design
@@ -43,6 +45,9 @@ pnpm red:record         # implementation: record that the new tests fail
 pnpm check:red          # the red proof holds: re-run before the code, tests fail
 pnpm test:mutation      # Stryker mutation testing (slow; nightly in CI)
 pnpm format             # Prettier
+pnpm hooks:check-edit <file>  # would this change break the rules here?
+pnpm hooks:check-pr --base <branch>  # does this PR have the right shape?
+pnpm hooks:done         # every check "Done means" needs, as CI runs them
 pnpm dev                # run apps in watch mode
 ```
 
@@ -115,6 +120,31 @@ CI enforces this on every pull request (`pnpm check:locks`,
 `pnpm check:red`), and `.github/CODEOWNERS` makes a human review these
 paths. If one is wrong, stop and raise a change request. See
 `docs/rules/tdd.md`.
+
+## Hooks
+
+The rules that a script can check run before work reaches CI, for every
+agent and every human. The logic lives once in `packages/checks`
+(`src/hooks.ts`), and three callers use it:
+
+- **Git hooks** (`lefthook.yml`, installed by `pnpm install`). Pre-commit
+  formats the staged files and refuses: commits on `main`, changes to
+  locked paths or proved tests on implementation branches, changed lines
+  in fill-only files, a red proof committed with other files, and code
+  before the red proof. Commit-msg: after the red proof, a commit names
+  the requirements it turns green. Pre-push: nothing goes to `main`, and
+  `pnpm hooks:done` passes.
+- **Claude Code hooks** (`.claude/settings.json`). Before an edit or shell
+  command: the same lock, fill-only and proved-test rules, plus no
+  approving a spec (`status: approved`, removing `[draft]`), no merging or
+  approving a PR, no PR of the wrong shape, no `--no-verify`. After an
+  edit: Prettier formats the file. On stop: `pnpm hooks:done` must pass;
+  after three tries Claude stops and reports to a human.
+- **Any other agent** calls the `pnpm hooks:*` scripts, and is caught by
+  the git hooks anyway.
+
+Never skip a hook (`--no-verify`, `LEFTHOOK=0`). CI still checks
+everything.
 
 ## Approval
 
