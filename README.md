@@ -23,7 +23,7 @@ decide what gets built, agents write the specs, tests and code, and
 scripts check that they followed the process.
 
 The product it builds is a small web app with user accounts, email
-verification, log in and log out. It's deliberately ordinary. The
+verification, log in and log out, and an About Me page. It's deliberately ordinary. The
 interesting part is everything around it.
 
 ## How I think about it
@@ -194,6 +194,18 @@ and four skills in [`.agents/skills/`](.agents/skills): `write-specs`,
 Everything below went through the factory, so you can open the PRs and
 read the commits, checks and review.
 
+- **About Me page and Edit personal details.** The cleanest run of the
+  whole flow. It started as spec issue
+  [#15](https://github.com/topeomot2/project-tx-ind/issues/15), which I
+  approved with the `approved` label. Draft spec PR
+  [#16](https://github.com/topeomot2/project-tx-ind/pull/16) added the
+  spec ([`specs/product/about-me.md`](specs/product/about-me.md)), the
+  contracts and a todo per requirement. Impl PR
+  [#17](https://github.com/topeomot2/project-tx-ind/pull/17) filled the
+  todos, recorded a red proof for 10 new unit tests
+  ([`red/about-me.json`](red/about-me.json)), and then added the api
+  routes and web pages. I merged #17 into the spec branch, marked #16
+  ready and merged it into `main`.
 - **User accounts (register, log in, change password).** Spec PR
   [#3](https://github.com/topeomot2/project-tx-ind/pull/3), with impl PR
   [#2](https://github.com/topeomot2/project-tx-ind/pull/2) stacked on it.
@@ -217,7 +229,7 @@ The factory improves itself the same way, through PRs:
 red proofs, [#10](https://github.com/topeomot2/project-tx-ind/pull/10)
 added hooks on every edit, commit and push, and
 [#12](https://github.com/topeomot2/project-tx-ind/pull/12) moved spec
-approval onto GitHub issues. New features use that from now on.
+approval onto GitHub issues, which About Me was the first feature to use.
 
 ## What it's built with
 
