@@ -182,6 +182,45 @@ describe("api client", () => {
     });
   });
 
-  it.todo("WCL-13: about me sends the token and returns the About Me");
-  it.todo("WCL-14: update about me sends the body and the token");
+  it("WCL-13: about me sends the token and returns the About Me", async () => {
+    const aboutMe = { name: "Ada Lovelace", aboutMe: "Hi" };
+    const { client, sent } = setup(
+      { status: 200, json: aboutMe },
+      { status: 401, json: { code: "unauthenticated", message: "No." } },
+    );
+
+    const found = await client.aboutMe("T");
+    const refused = await client.aboutMe("T");
+
+    expect(found).toEqual({ ok: true, value: aboutMe });
+    expect(refused).toEqual({ ok: false, code: "unauthenticated" });
+    expect(sent[0]).toMatchObject({
+      method: "GET",
+      url: "/api/users/me/about",
+    });
+    expect(sent[0]?.headers["authorization"]).toBe("Bearer T");
+  });
+  it("WCL-14: update about me sends the body and the token", async () => {
+    const aboutMe = { name: "Ada Lovelace", aboutMe: "New" };
+    const { client, sent } = setup(
+      { status: 200, json: aboutMe },
+      { status: 401, json: { code: "unauthenticated", message: "No." } },
+      { status: 400, json: { code: "validation_failed", message: "Bad." } },
+    );
+
+    const updated = await client.updateAboutMe("T", { aboutMe: "New" });
+    const refused = await client.updateAboutMe("T", { aboutMe: "New" });
+    const invalid = await client.updateAboutMe("T", { aboutMe: "New" });
+
+    expect(updated).toEqual({ ok: true, value: aboutMe });
+    expect(refused).toEqual({ ok: false, code: "unauthenticated" });
+    expect(invalid).toEqual({ ok: false, code: "validation_failed" });
+    expect(sent[0]).toMatchObject({
+      method: "PUT",
+      url: "/api/users/me/about",
+    });
+    expect(sent[0]?.headers["content-type"]).toBe("application/json");
+    expect(sent[0]?.headers["authorization"]).toBe("Bearer T");
+    expect(JSON.parse(sent[0]?.body ?? "")).toEqual({ aboutMe: "New" });
+  });
 });
