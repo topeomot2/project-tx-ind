@@ -46,11 +46,13 @@ function derive(
   });
 }
 
-/** A salted scrypt hash of the password, safe to store. */
-export async function hashPassword(password: string): Promise<string> {
+async function hash(
+  password: string,
+  settings: PasswordSettings,
+): Promise<string> {
   const salt = randomBytes(saltBytes);
-  const key = await derive(password, salt, productionSettings, keyBytes);
-  const { N, r, p } = productionSettings;
+  const key = await derive(password, salt, settings, keyBytes);
+  const { N, r, p } = settings;
   return [
     "scrypt",
     String(N),
@@ -61,11 +63,7 @@ export async function hashPassword(password: string): Promise<string> {
   ].join("$");
 }
 
-/** True if the password matches the hash. Never throws. */
-export async function verifyPassword(
-  password: string,
-  hash: string,
-): Promise<boolean> {
+async function verify(password: string, hash: string): Promise<boolean> {
   const [scheme, N, r, p, salt, key, ...rest] = hash.split("$");
   if (
     scheme !== "scrypt" ||
@@ -102,8 +100,14 @@ export async function verifyPassword(
  * `productionSettings`; tests use a cheaper setting so they run fast.
  */
 export function createPasswordHasher(
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- stub: implementation uses it
   settings: PasswordSettings,
 ): PasswordHasher {
-  throw new Error("NotImplemented");
+  return {
+    hashPassword: (password) => hash(password, settings),
+    verifyPassword: verify,
+  };
 }
+
+/** The production hasher's functions. */
+export const { hashPassword, verifyPassword } =
+  createPasswordHasher(productionSettings);
