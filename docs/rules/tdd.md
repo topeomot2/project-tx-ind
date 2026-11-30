@@ -18,8 +18,9 @@ what makes a good test.
 
 ## The loop
 
-1. **Small module spec.** A human approves a module spec of a handful of
-   requirements, together with its contracts.
+1. **Small module spec.** The owner approves a module spec of a handful of
+   requirements, together with its contracts, by labelling its spec issue
+   `approved` (`pnpm spec:approved <issue>`).
 2. **Tracer bullet.** A new feature starts with one E2E happy-path test
    from its product spec.
 3. **Todos.** Planning writes one todo per requirement, titled with its

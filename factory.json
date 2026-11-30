@@ -1,4 +1,5 @@
 {
+  "approvers": ["topeomot2"],
   "apps": [
     {
       "name": "api",

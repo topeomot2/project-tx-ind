@@ -95,11 +95,26 @@ function draftMarks(text: string): number {
   return text.split("[draft]").length - 1;
 }
 
+/** The spec issue a spec's front matter names (`issue: 12`), if any. */
+export function specIssue(text: string): number | undefined {
+  const issue = /^---\n[\s\S]*?^issue:\s*#?(\d+)/m.exec(text)?.[1];
+  return issue === undefined ? undefined : Number(issue);
+}
+
 /**
  * Only the owner approves a spec: an agent may not set `status: approved`
- * or remove a `[draft]` mark from a requirement.
+ * or remove a `[draft]` mark from a requirement, unless the spec names a
+ * spec issue the owner approved (`isApproved`, see `issueApproval`).
  */
-export function approvalProblems(before: string, after: string): string[] {
+export function approvalProblems(
+  before: string,
+  after: string,
+  isApproved: (issue: number) => boolean = () => false,
+): string[] {
+  const issue = specIssue(after);
+  if (issue !== undefined && isApproved(issue)) {
+    return [];
+  }
   const problems: string[] = [];
   if (specStatus(before) !== "approved" && specStatus(after) === "approved") {
     problems.push("sets status: approved");
@@ -108,7 +123,9 @@ export function approvalProblems(before: string, after: string): string[] {
     problems.push("removes a [draft] mark");
   }
   return problems.map(
-    (problem) => `${problem}; only the owner approves a spec or requirement`,
+    (problem) =>
+      `${problem}; only the owner approves a spec or requirement, by ` +
+      'labelling its spec issue "approved" (name it as issue: <n>)',
   );
 }
 
@@ -277,10 +294,14 @@ export function shellWriteTargets(command: string): string[] {
   );
 }
 
+/** The issue label that records the owner's approval of a spec. */
+export const APPROVED = "approved";
+
 /**
  * Commands that skip the hooks or approve on the owner's behalf: git's
  * `--no-verify`, `LEFTHOOK=0`, `gh pr merge`, approving a review with
- * `gh pr review`, and merging through `gh api`.
+ * `gh pr review`, merging through `gh api`, and adding or removing the
+ * `approved` label on an issue or PR.
  */
 export function commandProblems(command: string): string[] {
   const problems: string[] = [];
@@ -311,6 +332,23 @@ export function commandProblems(command: string): string[] {
     words.some((word) => word === "--approve" || word === "-a")
   ) {
     problems.push("only the owner approves a pull request");
+  }
+  if (
+    (has("gh", "issue", "edit") || has("gh", "pr", "edit")) &&
+    words.some(
+      (word, i) =>
+        /^--(?:add|remove)-label$/.test(words[i - 1] ?? "") &&
+        word.split(",").includes(APPROVED),
+    )
+  ) {
+    problems.push(`only the owner adds or removes the "${APPROVED}" label`);
+  }
+  if (
+    has("gh", "api") &&
+    words.some((word) => /\/issues\/\d+\/labels\b/.test(word)) &&
+    words.some((word) => new RegExp(String.raw`\b${APPROVED}\b`).test(word))
+  ) {
+    problems.push(`only the owner adds or removes the "${APPROVED}" label`);
   }
   if (
     has("gh", "api") &&
@@ -465,4 +503,50 @@ export function doneSteps(branch: string): DoneStep[] {
     }
   }
   return steps;
+}
+
+/** One labeled or unlabeled event on an issue, as GitHub lists them. */
+export interface LabelEvent {
+  event: string;
+  actor: string;
+  label: string | undefined;
+}
+
+/** Whether a spec issue is approved, and by whom, or why not. */
+export type Approval =
+  { approved: true; by: string } | { approved: false; reason: string };
+
+/**
+ * A spec issue is approved when the last change to its `approved` label
+ * added it, and an approver (`factory.json` "approvers") made that change.
+ * Events are in the order GitHub lists them, oldest first.
+ */
+export function issueApproval(
+  events: readonly LabelEvent[],
+  approvers: readonly string[],
+): Approval {
+  const last = events
+    .filter(
+      (e) =>
+        (e.event === "labeled" || e.event === "unlabeled") &&
+        e.label === APPROVED,
+    )
+    .at(-1);
+  if (last === undefined) {
+    return { approved: false, reason: `no "${APPROVED}" label` };
+  }
+  if (last.event === "unlabeled") {
+    return {
+      approved: false,
+      reason: `${last.actor} removed the "${APPROVED}" label`,
+    };
+  }
+  return approvers.includes(last.actor)
+    ? { approved: true, by: last.actor }
+    : {
+        approved: false,
+        reason:
+          `${last.actor} added the "${APPROVED}" label, but only ` +
+          `${approvers.join(", ")} may approve`,
+      };
 }

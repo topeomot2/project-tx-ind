@@ -41,6 +41,7 @@ pnpm services:up        # Postgres for local dev (pnpm services:down to stop)
 pnpm check:spec-ids     # every approved requirement has a test, and back
 pnpm check:locks        # this branch only changes what its kind of work may
 pnpm check:todos        # no todo is left, except on a draft spec PR
+pnpm spec:approved <n>  # the owner approved spec issue <n> (needs gh)
 pnpm red:record         # implementation: record that the new tests fail
 pnpm check:red          # the red proof holds: re-run before the code, tests fail
 pnpm test:mutation      # Stryker mutation testing (slow; nightly in CI)
@@ -53,18 +54,25 @@ pnpm dev                # run apps in watch mode
 
 ## How work flows
 
-1. A **spec** says what must be true (`specs/`). A human approves it with
-   its contracts. A new requirement in an approved spec stays `[draft]`
-   until approved on its own (`specs/README.md`).
-2. **Planning** writes the interfaces (contracts and a stub that throws
+1. A **spec issue** proposes what must be true, with its contracts
+   (`.github/ISSUE_TEMPLATE/spec.md`). The owner discusses it and approves
+   it by adding the `approved` label. Only the owner's label counts:
+   `pnpm spec:approved <issue>` checks it, and hooks stop agents adding or
+   removing that label. Issues run no CI, so nothing fails while a spec
+   waits for approval.
+2. The approved **spec** goes into `specs/`, naming its issue
+   (`issue: <n>` in its header) and set to `status: approved`. A new
+   requirement in an approved spec stays `[draft]` until approved on its
+   own (`specs/README.md`).
+3. **Planning** writes the interfaces (contracts and a stub that throws
    `NotImplemented`) and one **todo** per requirement (`it.todo`, or
    `test.fixme` in E2E), named with its ID. Nothing fails, so CI is
    green. Skill: `write-specs`.
-3. **Implementation** turns every todo into a real test, commits, records
+4. **Implementation** turns every todo into a real test, commits, records
    a **red proof** that the new tests fail (`pnpm red:record`), commits
    it, then makes the tests pass in requirement ID order. Each commit
    names the requirements it turns green. Skill: `implement`.
-4. **Review** checks the work and does any refactoring.
+5. **Review** checks the work and does any refactoring.
 
 Both sides follow `tdd-contracts`. For module and interface design, use
 `codebase-design`. The short version is `docs/rules/tdd.md`.
@@ -149,7 +157,8 @@ everything.
 ## Approval
 
 The owner's approval of a spec, its contracts and each PR is the real
-gate; agents never approve their own work. PRs that agents open can show
+gate; agents never approve their own work. A spec is approved on its spec
+issue, by the owner's `approved` label (`factory.json` "approvers"). PRs that agents open can show
 the owner as author, and GitHub does not let an author approve their own
 PR. So the `main` ruleset lets repository admins bypass the review, and
 the owner merges as admin after approving in writing (in the PR or the
