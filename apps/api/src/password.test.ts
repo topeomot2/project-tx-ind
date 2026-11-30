@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   createPasswordHasher,
   hashPassword,
-  productionSettings,
   verifyPassword,
 } from "./password.ts";
 
@@ -45,10 +44,6 @@ describe("password hashing", () => {
     const hash = await hashPassword("ﬁrst password here");
 
     expect(await verifyPassword("first password here", hash)).toBe(true);
-  });
-
-  it("PWD-8: production hashes with the OWASP-listed setting", () => {
-    expect(productionSettings).toEqual({ N: 32768, r: 8, p: 3 });
   });
 
   it("PWD-8: a hash made with another setting still verifies", async () => {

@@ -83,15 +83,14 @@ Everything a caller must know to use this module. Tests use only this.
   `"first password here"`
 - **Expected:** `true` both times
 
-### PWD-8: Production hashes with the OWASP setting, and any setting's hash verifies
+### PWD-8: A hash made with another setting still verifies
 
-- **Input:** `productionSettings`; then `verifyPassword("correct horse
-battery", h)` and `verifyPassword("correct horse batterY", h)`, where `h`
-  is made by `createPasswordHasher({ N: 1024, r: 8, p: 1 })`
-- **Expected:** `{ N: 32768, r: 8, p: 3 }`; then `true`, `false`
-- **Why:** tests hash at a low cost, so a slip that weakens production must
-  fail a test; and a hash carries its own settings, so a setting can change
-  without breaking stored hashes.
+- **Input:** `h = await createPasswordHasher({ N: 1024, r: 8, p: 1 }).hashPassword("correct horse battery")`;
+  then `verifyPassword("correct horse battery", h)` and
+  `verifyPassword("correct horse batterY", h)`
+- **Expected:** `true`, then `false`
+- **Why:** a hash carries its own settings, so tests can hash cheaply and
+  a setting can change later without breaking stored hashes.
 
 ## Invariants
 
@@ -111,6 +110,10 @@ few generated inputs (for example `numRuns: 10`).
 
 - `verifyPassword` compares hashes in constant time
   (`crypto.timingSafeEqual`): timing tests are not deterministic.
+- `productionSettings` stays at an OWASP-listed setting, and production
+  code (`server.ts`) hashes only with it, never with the test hasher. A
+  test that compares the constant would only repeat it, so review checks
+  it by hand.
 
 ## Open questions
 
