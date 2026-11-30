@@ -169,8 +169,8 @@ checks. Agents never approve their own work.
 PR. PRs that agents open can show the owner as author, and GitHub does
 not let an author approve their own PR, so the `main` ruleset lets
 repository admins bypass it. The owner merges as admin after approving in
-writing (in the PR or the task thread). The bypass skips the required
-checks too, so the owner merges only when they are green. This bypass is
+writing (in the PR or the task thread). Every required check still runs on the PR, and the owner merges only
+once they are all green. This bypass is
 temporary. It goes once agents have their own GitHub identity and own the
 merge.
 
