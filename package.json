@@ -18,6 +18,8 @@
     "check:spec-ids": "node packages/checks/src/cli/spec-ids.ts",
     "check:locks": "node packages/checks/src/cli/locks.ts",
     "check:red": "node packages/checks/src/cli/red.ts",
+    "check:todos": "node packages/checks/src/cli/todos.ts",
+    "red:record": "node packages/checks/src/cli/red-record.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "services:up": "docker compose up -d --wait",

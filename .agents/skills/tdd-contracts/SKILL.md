@@ -1,13 +1,14 @@
 ---
 name: tdd-contracts
-description: Shared rules for writing and judging tests in this repo. Read before writing tests (write-specs) or making tests pass (implement), and when reviewing whether a test is good.
+description: Shared rules for writing and judging tests in this repo. Read before planning todos (write-specs), writing tests and making them pass (implement), and when reviewing whether a test is good.
 ---
 
 # TDD with contracts
 
 Tests are written from specs, against contracts, before the code. One
-agent writes specs and tests (`write-specs`); another makes them pass
-(`implement`). This file holds the rules both share.
+agent plans: specs, contracts, stubs and a todo per requirement
+(`write-specs`). Another turns the todos into tests, proves they fail,
+then makes them pass (`implement`). This file holds the rules both share.
 
 Words follow `docs/GLOSSARY.md` and the `codebase-design` skill: module,
 interface, seam, adapter.
@@ -18,10 +19,11 @@ interface, seam, adapter.
    together with its contracts in `packages/contracts`.
 2. **Tracer bullet:** a new feature starts with one E2E happy-path test
    from its product spec, so one thin path works end to end first.
-3. `write-specs` writes and locks **all** tests for that module spec, plus a
-   stub that throws `NotImplemented`.
-4. `implement` makes them pass in ID order. Each commit names every
-   requirement it turns green.
+3. `write-specs` writes a todo for **every** requirement in that module
+   spec, plus a stub that throws `NotImplemented`. Its CI is green.
+4. `implement` turns **all** the todos into real tests first, commits
+   them, and records the red proof (`pnpm red:record`). Then it makes them
+   pass in ID order. Each commit names every requirement it turns green.
 5. Refactoring happens in review, not in this loop.
 
 ## What makes a good test
@@ -60,7 +62,9 @@ interface, seam, adapter.
 
 ## Acceptable RED
 
-A new test must fail before the code exists, and for the right reason:
+A new test must fail before the code exists, and for the right reason.
+`pnpm red:record` checks this and writes the proof; CI re-runs it
+(`pnpm check:red`):
 
 - **Acceptable:** an assertion failure, or `Error("NotImplemented")` from
   the stub. In a property test that shows as fast-check's "Property

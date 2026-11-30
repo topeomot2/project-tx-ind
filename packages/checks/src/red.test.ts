@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   classifyFailure,
   filesToRestore,
-  lockingCommit,
+  parseProof,
+  proofPath,
+  type RedProof,
   redProblems,
   redTestFiles,
+  unprovenIds,
 } from "./red.ts";
 
 const failed = (title: string, message: string) => ({
@@ -80,24 +83,7 @@ describe("RED check", () => {
     expect(problems).toEqual([]);
   });
 
-  it("CHK-11: the locking commit is the newest that changed a unit or property test", () => {
-    const commits = [
-      { sha: "c4", files: ["apps/shop/src/orders.ts"] },
-      { sha: "c3", files: ["apps/shop/src/orders.integration.test.ts"] },
-      { sha: "c2", files: ["apps/shop/src/orders.property.test.ts"] },
-      { sha: "c1", files: ["apps/shop/src/orders.test.ts"] },
-    ];
-
-    expect(lockingCommit(commits)).toBe("c2");
-  });
-
-  it("CHK-11: there is no locking commit when no commit changed a test", () => {
-    const commits = [{ sha: "c1", files: ["apps/shop/src/orders.ts"] }];
-
-    expect(lockingCommit(commits)).toBeUndefined();
-  });
-
-  it("CHK-12: puts unlocked files back as they were at the locking commit", () => {
+  it("CHK-12: puts unlocked files back as they were at the proof's commit", () => {
     const plan = filesToRestore({
       changes: [
         { status: "M", path: "apps/shop/src/orders.ts" },
@@ -135,5 +121,63 @@ describe("RED check", () => {
         "packages/checks/src/red.test.ts",
       ],
     });
+  });
+
+  it.each([
+    ["impl/orders", "red/orders.json"],
+    ["spec/orders", "red/orders.json"],
+    ["claude/fix-x", "red/claude-fix-x.json"],
+  ] as const)("CHK-23: branch %s keeps its red proof at %s", (branch, path) => {
+    expect(proofPath(branch)).toBe(path);
+  });
+
+  it("CHK-24: reads a red proof", () => {
+    const json = {
+      commit: "a".repeat(40),
+      recordedAt: "2026-11-30T05:00:00.000Z",
+      results: [
+        {
+          id: "ORD-1",
+          title: "ORD-1: creates an order",
+          file: "apps/shop/src/orders.test.ts",
+          reason: "not-implemented",
+          message: "Error: NotImplemented",
+        },
+      ],
+    };
+
+    expect(parseProof(json)).toEqual(json);
+  });
+
+  it.each([
+    ["a list", []],
+    ["a short commit", { commit: "abc123", recordedAt: "x", results: [] }],
+    ["no results", { commit: "a".repeat(40), recordedAt: "x" }],
+    [
+      "a result with no id",
+      { commit: "a".repeat(40), recordedAt: "x", results: [{ title: "t" }] },
+    ],
+  ])("CHK-24: says what is wrong with a proof with %s", (_, json) => {
+    expect(typeof parseProof(json)).toBe("string");
+  });
+
+  it("CHK-25: lists the requirements a proof does not cover", () => {
+    const entry = (id: string) => ({
+      id,
+      title: `${id}: x`,
+      file: "apps/shop/src/orders.test.ts",
+      reason: "assertion" as const,
+      message: "AssertionError",
+    });
+    const proof: RedProof = {
+      commit: "a".repeat(40),
+      recordedAt: "2026-11-30T05:00:00.000Z",
+      results: [entry("ORD-1"), entry("ORD-2"), entry("ORD-2")],
+    };
+
+    expect(unprovenIds(proof, ["ORD-3", "ORD-1", "ORD-2", "ORD-0"])).toEqual([
+      "ORD-0",
+      "ORD-3",
+    ]);
   });
 });

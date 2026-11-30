@@ -1,12 +1,15 @@
 ---
 name: write-specs
-description: Write or change a spec, its contracts and its tests, before any implementation. Use for new features, new modules, bug reports that need a reproducing test, and approved change requests.
+description: Write or change a spec, its contracts, its stub and a todo for each requirement, before any implementation. Use for new features, new modules, bug reports that need a reproducing test, and approved change requests.
 ---
 
-# Write specs and tests
+# Write specs and todos
 
-You own `specs/`, `packages/contracts/` and the tests. You never write the
-real implementation. Read `tdd-contracts` first; its rules apply here.
+You own `specs/`, `packages/contracts/`, the stubs and the todos that say
+which tests must exist. You never write the real implementation, and you
+leave nothing that fails: the implementation turns each todo into a real
+test and proves it fails before it writes code. Read `tdd-contracts`
+first; its rules apply here.
 
 ## Inputs
 
@@ -34,28 +37,40 @@ paths, and their pull requests need a human review.
 3. **Stop for approval.** A human approves the spec and its contracts
    together and sets `status: approved` (or removes `[draft]` from the new
    requirements). Do not write tests before that.
-4. **Tests.** For a new feature, start with one E2E happy-path test (the
-   tracer bullet). Then write every unit and property test for the module
-   spec, each named with its requirement ID.
+4. **Todos.** Write one todo per requirement in the test file where its
+   test will live, titled with its ID and the behaviour in the spec's
+   words. The title is fixed from here on: implementation keeps it.
+   - Unit, property, integration:
+     `it.todo("ACC-3: checks the password on log in");`
+   - E2E: `test.fixme("WEB-1: a visitor registers", () => {});`, with an
+     empty body. For a new feature, the first E2E todo is the tracer
+     bullet: the one happy path that implementation makes work first.
+
+   One requirement may need several tests (for example each case of an
+   `it.each`): write one todo per test you expect, each starting with the
+   ID. Contract tests are not todos: contracts are real schemas, so write
+   their tests now; they pass.
    A fake that more than one test file needs goes in `src/testing/`
-   (`docs/rules/testing.md`), never copied.
+   (`docs/rules/testing.md`), never copied. Write it now if you know the
+   seam; implementation may add to it but not change what is there.
+
 5. **Stub.** Add the module with the exact exported names and types from
    the spec, each body `throw new Error("NotImplemented")`. Typecheck and
-   lint must pass.
-6. **Check RED.** Run `pnpm check:red`. Every new test fails, and only for
-   an acceptable reason (`tdd-contracts`, "Acceptable RED"). Contract and
-   checks tests are skipped, because they pass by design
-   (`docs/rules/tdd.md`, "What RED skips").
-7. **Mental mutation check.** For each change below, at least one test must
-   fail. If none would, add a test.
+   lint must pass. These types are the interface the tests will use.
+6. **Check green.** `pnpm check` and `pnpm check:spec-ids` pass: every
+   approved requirement has a todo (or a contract test). Nothing fails.
+7. **Mental mutation check.** For each change below, at least one todo
+   must describe a test that would fail. If none would, add a todo.
    - a wrong constant or argument
    - a wrong branch taken
    - a missing side effect
    - an empty or default return value
    - missing validation for empty, zero, malformed or unauthorised input
-8. **Hand off.** Commit specs, contracts, tests and stub together. They are
-   now locked. Push and open the spec PR into `main` as a **draft**: its
-   `Check` is red until the implementation is merged into it
+8. **Hand off.** Commit specs, contracts, stubs and todos together. They
+   are now locked, except that implementation fills in the todos. Push and
+   open the spec PR into `main` as a **draft**. Every check is green; it
+   stays a draft until the implementation is merged into it, because
+   `pnpm check:todos` fails once it is marked ready with todos left
    (`AGENTS.md`, "Branches").
 
 ## Ask, don't guess
@@ -72,5 +87,6 @@ it to the spec's "Open questions", and keep the spec `draft`.
 | "The spec is vague, I'll pick the likely one." | Stop with `NEEDS_CLARIFICATION`.                         |
 | "This is too simple to need a test."           | If it is in the spec, it has a test.                     |
 | "One big test covers all of it."               | One requirement per test, so a failure names what broke. |
+| "I'll write the real test now, it's quicker."  | Todos only. A real test here would fail CI on purpose.   |
 | "It fails, so RED is done."                    | It must fail for an acceptable reason.                   |
 | "I'll mock our repository to keep it simple."  | Replace only at seams we do not own; use a fake adapter. |
