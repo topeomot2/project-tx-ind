@@ -26,6 +26,67 @@ The product it builds is a small web app with user accounts, email
 verification, log in and log out, and an About Me page. It's deliberately ordinary. The
 interesting part is everything around it.
 
+## At a glance
+
+Project TX is an experimental, spec-driven software factory for building
+reliable software with AI coding agents. What it does today:
+
+- **Human-approved requirements and typed contracts.** Every feature
+  starts as a spec issue that I approve, with Zod contracts for its
+  interfaces.
+- **Test-driven development, enforced by scripts.** Tests are written
+  first, and CI checks that they were.
+- **Evidence that tests failed before the code existed.** A committed
+  "red proof" that CI re-runs.
+- **Requirement-to-test traceability.** Every approved requirement has a
+  test named with its ID, and every test points back to a requirement.
+- **Protection for specs and existing tests.** Implementation work can't
+  change specs or contracts, and can only add lines to test files. CI
+  fails a PR that does otherwise.
+- **The same rules in three places.** Agent hooks, git hooks and CI all
+  run one shared implementation of the rules.
+
+The long-term goal is software development that can become more and more
+autonomous without lowering engineering standards or losing human
+accountability.
+
+**See a complete feature lifecycle:** spec issue
+[#15](https://github.com/topeomot2/project-tx-ind/issues/15), then spec PR
+[#16](https://github.com/topeomot2/project-tx-ind/pull/16), then
+implementation PR [#17](https://github.com/topeomot2/project-tx-ind/pull/17).
+
+## Results so far
+
+Measured on `main` at
+[`712d165`](https://github.com/topeomot2/project-tx-ind/commit/712d165)
+(30 Nov 2026), from the CI logs unless noted.
+
+| Metric                                 | Result                                                                                                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Approved requirements                  | 209, every one with a test (`pnpm check:spec-ids`)                                                                                                                             |
+| Automated tests                        | 345 in total: 162 unit and property tests for the product, 110 for the factory's own checks, 14 integration tests and 59 end-to-end tests                                      |
+| Features delivered through the factory | 3 (user accounts; web app with email verification; About Me), plus one change to an existing feature (PWD-8)                                                                   |
+| PRs merged into `main`                 | 11                                                                                                                                                                             |
+| Red proofs committed                   | 2: About Me (10 tests) and PWD-8 (1 test). The earlier features were built before the red proof file existed.                                                                  |
+| Mutation score (Stryker)               | contracts 95.0%, web 86.3%, checks 75.6%, api 49.6%. Measured on [30 Nov at `bd08028`](https://github.com/topeomot2/project-tx-ind/actions/runs/46512221772), before About Me. |
+
+The api's mutation score is low mostly because Stryker runs only the unit
+and property tests. The Postgres store, the mailer and most HTTP routes
+are covered by the integration and end-to-end tests, which Stryker doesn't
+run, so their mutants count as uncovered. Of the mutants that unit tests
+do reach, 79.3% are killed. Line coverage isn't measured yet.
+
+## Contents
+
+- [How I think about it](#how-i-think-about-it)
+- [How a feature gets built](#how-a-feature-gets-built)
+- [What keeps the agents honest](#what-keeps-the-agents-honest)
+- [Trust model: what's enforced where](#trust-model-whats-enforced-where)
+- [See it in action](#see-it-in-action)
+- [What it's built with](#what-its-built-with)
+- [Running it](#running-it)
+- [Where it's at](#where-its-at)
+
 ## How I think about it
 
 ### Keep the surface area small: one language per factory
@@ -107,6 +168,7 @@ flowchart LR
     B --> C["Impl PR<br/>tests, red proof,<br/>then code"]
     C --> D["I merge impl<br/>into the spec branch"]
     D --> E["I mark the spec PR<br/>ready and merge<br/>into main"]
+    E --> F["GitHub closes<br/>the spec issue"]
 ```
 
 It starts with a **spec issue** on GitHub
@@ -120,10 +182,11 @@ Next comes a **draft spec PR** on a `spec/<topic>` branch. Planning writes
 the spec into [`specs/`](specs), the Zod contracts, stubs that throw
 `NotImplemented`, and an `it.todo` (or `test.fixme` for Playwright) for
 every requirement, named by its ID, like `USER-1` or `PWD-8`. Nothing
-fails yet, so CI stays green.
+fails yet, so CI stays green. The PR description says `Closes #<n>` for
+its spec issue, and `pnpm check:closes` fails CI if it doesn't.
 
 Then an **implementation PR** on `impl/<topic>`, which merges back into
-the spec branch. This is where test-driven development gets enforced. The
+the spec branch and is described as `Part of #<n>`. This is where test-driven development gets enforced. The
 agent turns every todo into a real test and commits them. Then it runs
 `pnpm red:record`, which saves a **red proof** in [`red/`](red): a record
 that the new tests fail, and fail for the right reason (an assertion or
@@ -134,7 +197,8 @@ make sure they really did fail before the code existed.
 
 Finally, **I merge**. The impl PR goes into the spec branch, I mark the
 spec PR ready (CI runs again, and now not a single todo may be left), and
-I merge it into `main`.
+I merge it into `main`. Because of the `Closes #<n>` line, GitHub closes
+the spec issue at that moment.
 
 One rule I care about: no CI run is red on purpose. If CI is red,
 something needs fixing.
@@ -142,12 +206,13 @@ something needs fixing.
 ## What keeps the agents honest
 
 - **Locked paths.** Implementation work can read specs, contracts, E2E
-  tests, the rules, CI config and the checks themselves, but it can't
-  change them. The list lives in [`factory.json`](factory.json), and
-  `pnpm check:locks` and [`CODEOWNERS`](.github/CODEOWNERS) back it up.
-- **Fill-only tests.** Agents can add lines to test files and shared
-  fakes, but can't change or delete a line that's already there. That
-  stops the quiet weakening of a test to get it passing.
+  tests, the rules, CI config and the checks themselves. If it changes
+  them, `pnpm check:locks` fails the PR. The list lives in
+  [`factory.json`](factory.json).
+- **Fill-only tests.** Implementation work may add lines to test files
+  and shared fakes. If it changes or deletes a line that was already
+  there, CI fails the PR. That stops the quiet weakening of a test to get
+  it passing.
 - **The red proof.** Tests written after the code, or tests that could
   never fail, get caught. Once the proof is recorded, the tests it covers
   are locked too.
@@ -156,9 +221,11 @@ something needs fixing.
 - **Every requirement has a test.** `pnpm check:spec-ids` checks that
   each approved requirement has a test with its ID, and that every test
   points back to a requirement.
-- **Agents don't approve.** They can't mark a spec approved, approve or
-  merge a PR, or skip hooks with `--no-verify`. They also can't open a PR
-  of the wrong shape, such as an impl PR aimed straight at `main`.
+- **Approval stays with me.** The agent hooks refuse to mark a spec
+  approved, approve or merge a PR, skip hooks with `--no-verify`, or open
+  a PR of the wrong shape, such as an impl PR aimed straight at `main`.
+  The [trust model](#trust-model-whats-enforced-where) below covers what
+  backs this up and where it stops.
 - **Mutation testing.** Stryker runs nightly
   ([workflow](.github/workflows/mutation.yml)) to find tests that pass
   but wouldn't notice if the code changed. For now it reports a score
@@ -182,12 +249,51 @@ tests). Three things call them:
   the git hooks catch it anyway.
 
 CI ([`ci.yml`](.github/workflows/ci.yml)) checks everything again on every
-pull request, so skipping a hook locally doesn't get you anywhere.
+pull request, so skipping a hook locally doesn't get a change past CI.
 
 Agents start from [`AGENTS.md`](AGENTS.md), which points them to the
 rules in [`docs/rules/`](docs/rules), the [glossary](docs/GLOSSARY.md),
 and four skills in [`.agents/skills/`](.agents/skills): `write-specs`,
 `implement`, `tdd-contracts` and `codebase-design`.
+
+## Trust model: what's enforced where
+
+Local hooks aren't a security boundary. They run on the same machine as
+the agent and are configured from files in the repo, so they give fast
+feedback, not guarantees. Here's what each layer actually does.
+
+| Layer                                                          | What it does                                                                                                                                        | Its limits                                                                                        |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Agent hooks ([`.claude/settings.json`](.claude/settings.json)) | Stop rule-breaking edits and commands before they happen                                                                                            | Local, and only for agents that run them                                                          |
+| Git hooks ([`lefthook.yml`](lefthook.yml))                     | Re-check the rules on every commit and push                                                                                                         | Local. `--no-verify` skips them (the agent hooks refuse that flag, but a person can still use it) |
+| CI ([`ci.yml`](.github/workflows/ci.yml))                      | Runs every check and test on GitHub for every PR                                                                                                    | Reports pass or fail. Something else has to stop a red PR from merging                            |
+| `main` ruleset on GitHub                                       | No direct pushes, force pushes or deletion. Merges need a PR with one approval and four green checks: Check, Locks, Integration tests and E2E tests | Repository admins can bypass it, including the required checks                                    |
+| My review                                                      | Approving specs, reviewing spec PRs, merging                                                                                                        | Only as good as my attention                                                                      |
+
+Putting that together:
+
+- **Prevented by GitHub:** pushing straight to `main`, rewriting its
+  history, or deleting it.
+- **Caught by CI on every PR:** implementation changing locked paths or
+  existing test lines, missing or invalid red proofs, leftover todos,
+  requirements without tests, a spec PR that doesn't close its issue, and
+  failing tests.
+- **Prevented only by the agent hooks:** an agent adding the `approved`
+  label, setting a spec to approved, or approving or merging a PR. Agents
+  open PRs through my GitHub account, so GitHub records their actions as
+  mine. `pnpm spec:approved` checks that the label came from an approver,
+  but it can't tell me apart from an agent using my credentials.
+- **Up to me:** whether a spec is right, and reviewing changes to locked
+  paths on spec branches (spec work is allowed to change them;
+  [`CODEOWNERS`](.github/CODEOWNERS) lists them, but the ruleset doesn't
+  require code owner review). Also merging. Since agent PRs show me as
+  author, and GitHub won't let an author approve their own PR, I merge as
+  an admin. That means "never merge a red PR" is my discipline, not
+  something GitHub enforces.
+
+Closing those last gaps means giving agents their own GitHub identity,
+so the ruleset can require my approval and drop the admin bypass. That's
+the next step before going fully automatic.
 
 ## See it in action
 
@@ -259,6 +365,12 @@ pnpm services:up        # Postgres and Mailpit for local development
 pnpm dev                # run the apps in watch mode
 ```
 
+Once `pnpm dev` is running:
+
+- Web app: http://localhost:5173
+- API: http://localhost:3000 (try `GET /health` or `GET /ready`)
+- Mailpit inbox, where verification emails land: http://localhost:8025
+
 And the factory's own checks:
 
 ```sh
@@ -278,7 +390,10 @@ product. A few things I know are still missing:
 - When an existing requirement changes, rather than a new one being
   added, there's no special marker for it yet. That kind of change goes
   through one spec PR and my review.
-- Mutation testing reports a score but doesn't fail the build.
+- Mutation testing reports a score but doesn't fail the build, and it
+  doesn't run the integration or end-to-end tests yet.
+- Agents act through my GitHub account, and I merge as an admin. See the
+  [trust model](#trust-model-whats-enforced-where).
 - Some safeguards, such as keeping production password hashing at OWASP's
   recommended settings, are checked in review rather than by a test.
 
