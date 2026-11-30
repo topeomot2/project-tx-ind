@@ -42,6 +42,7 @@ pnpm check:spec-ids     # every approved requirement has a test, and back
 pnpm check:locks        # this branch only changes what its kind of work may
 pnpm check:todos        # no todo is left, except on a draft spec PR
 pnpm spec:approved <n>  # the owner approved spec issue <n> (needs gh)
+pnpm check:closes --body-file <f>  # a spec PR closes its spec issues
 pnpm red:record         # implementation: record that the new tests fail
 pnpm check:red          # the red proof holds: re-run before the code, tests fail
 pnpm test:mutation      # Stryker mutation testing (slow; nightly in CI)
@@ -87,15 +88,17 @@ Every feature reaches `main` as a stack of two PRs:
 
 1. **Spec PR**, `spec/<topic>` into `main`, opened as a **draft**. It
    holds specs, contracts, stubs and todos, and every check is green.
-   `pnpm check:todos` allows todos only while the PR is a draft.
+   `pnpm check:todos` allows todos only while the PR is a draft. Its
+   description says `Closes #<n>` for its spec issue
+   (`pnpm check:closes`), so GitHub closes the issue when it merges.
 2. **Impl PR**, `impl/<topic>` (branched from `spec/<topic>`) into
-   `spec/<topic>`. It fills the todos, commits the red proof, then the
+   `spec/<topic>`, described as `Part of #<n>`. It fills the todos, commits the red proof, then the
    code. All four checks must be green: no todo may be left, and
    `pnpm check:red` re-runs the new tests at the proof's commit to confirm
    they failed before the code. Merge it into `spec/<topic>`.
 3. The spec PR now holds specs, tests, the red proof and code. Mark it
    ready (CI runs again, and now no todo may be left) and merge it into
-   `main`.
+   `main`. GitHub closes the spec issue.
 
 The red proof is also uploaded as the `red-proof` artifact of the
 `Locks` job, and shown in its job summary.
