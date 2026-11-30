@@ -1,4 +1,5 @@
 import {
+  AboutMeSchema,
   SessionSchema,
   UserSchema,
   type AboutMe,
@@ -148,11 +149,32 @@ export function createApiClient({ baseUrl, fetch }: ApiClientDeps): ApiClient {
       }
       return null;
     },
-    aboutMe() {
-      throw new Error("NotImplemented");
+    async aboutMe(token) {
+      const response = await send("GET", "/users/me/about", { token });
+      switch (response.status) {
+        case 200:
+          return { ok: true, value: await read(response, AboutMeSchema) };
+        case 401:
+          return { ok: false, code: "unauthenticated" };
+        default:
+          throw unexpected("GET", "/users/me/about", response);
+      }
     },
-    updateAboutMe() {
-      throw new Error("NotImplemented");
+    async updateAboutMe(token, request) {
+      const response = await send("PUT", "/users/me/about", {
+        body: request,
+        token,
+      });
+      switch (response.status) {
+        case 200:
+          return { ok: true, value: await read(response, AboutMeSchema) };
+        case 401:
+          return { ok: false, code: "unauthenticated" };
+        case 400:
+          return { ok: false, code: "validation_failed" };
+        default:
+          throw unexpected("PUT", "/users/me/about", response);
+      }
     },
   };
 }
