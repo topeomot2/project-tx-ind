@@ -291,9 +291,12 @@ Putting that together:
   an admin. That means "never merge a red PR" is my discipline, not
   something GitHub enforces.
 
-Closing those last gaps means giving agents their own GitHub identity,
-so the ruleset can require my approval and drop the admin bypass. That's
-the next step before going fully automatic.
+The admin bypass is a temporary measure while I'm developing the
+factory. Where this is heading: my only job is to work out the spec with
+an agent and approve it. Everything after that (tests, code, review and
+merging) is owned by agents and gated by the checks. Getting there means
+giving agents their own GitHub identity, so the ruleset can trust their
+actions and drop the admin bypass.
 
 ## See it in action
 
@@ -392,7 +395,8 @@ product. A few things I know are still missing:
   through one spec PR and my review.
 - Mutation testing reports a score but doesn't fail the build, and it
   doesn't run the integration or end-to-end tests yet.
-- Agents act through my GitHub account, and I merge as an admin. See the
+- Agents act through my GitHub account, and for now I merge as an admin.
+  The goal is for agents to own everything after spec approval. See the
   [trust model](#trust-model-whats-enforced-where).
 - Some safeguards, such as keeping production password hashing at OWASP's
   recommended settings, are checked in review rather than by a test.
