@@ -73,7 +73,9 @@ paths, and their pull requests need a human review.
    - missing validation for empty, zero, malformed or unauthorised input
 8. **Hand off.** Commit specs, contracts, stubs and todos together. They
    are now locked, except that implementation fills in the todos. Push and
-   open the spec PR into `main` as a **draft**. Every check is green; it
+   open the spec PR into `main` as a **draft**, its description saying
+   `Closes #<n>` for the spec issue (`pnpm check:closes`; the PR template
+   has the line). Every check is green; it
    stays a draft until the implementation is merged into it, because
    `pnpm check:todos` fails once it is marked ready with todos left
    (`AGENTS.md`, "Branches").

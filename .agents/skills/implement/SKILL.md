@@ -30,7 +30,8 @@ what is wrong, and the change you propose.
 ## Steps
 
 Work on an `impl/<topic>` branch made from `spec/<topic>`, and open its PR
-into `spec/<topic>`, not `main` (`AGENTS.md`, "Branches"). CI fails the
+into `spec/<topic>`, not `main` (`AGENTS.md`, "Branches"). Describe it as
+`Part of #<n>` for the spec issue; the spec PR closes the issue. CI fails the
 pull request if it changes a locked path (`pnpm check:locks`).
 
 1. **Write the tests.** Turn every todo into a real test, keeping its

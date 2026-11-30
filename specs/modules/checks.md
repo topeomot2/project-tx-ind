@@ -53,6 +53,9 @@ Everything a caller must know to use this module. Tests use only this.
 | `doneSteps`         | function | The checks "done means" runs on a branch                         |
 | `issueApproval`     | function | Whether an approver gave a spec issue the `approved` label       |
 | `specIssue`         | function | The spec issue a spec's front matter names (`issue: 12`)         |
+| `closedIssues`      | function | Issues a PR description closes ("Closes #12")                    |
+| `issuesToClose`     | function | Spec issues that changed specs newly name                        |
+| `closesProblems`    | function | Spec issues a PR description does not close                      |
 
 CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
 `pnpm check:todos`, `pnpm check:red`, and `pnpm red:record`, which writes
@@ -63,7 +66,10 @@ Hooks, which check the same rules before work reaches CI:
 `pnpm hooks:check-commit`, `pnpm hooks:check-msg <file>`,
 `pnpm hooks:check-push`, `pnpm hooks:check-pr --base <branch>` and
 `pnpm hooks:done`. `pnpm spec:approved <issue>` says whether a spec issue
-is approved (it reads the issue's events with the GitHub CLI). `lefthook.yml` runs them as git hooks; `.claude/settings.json`
+is approved (it reads the issue's events with the GitHub CLI).
+`pnpm check:closes` checks that a PR into main says "Closes #<n>" for
+each spec issue its specs newly name (CI passes the description as
+`PR_BODY`; locally use `--body-file <file>`). `lefthook.yml` runs them as git hooks; `.claude/settings.json`
 runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
 
 ### Error modes
@@ -376,6 +382,32 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
 - **Expected:** no problems; one problem; one problem
 - **Why:** the owner approves on the spec issue, so the agent that writes
   the spec PR may mark the spec approved, but only by naming that issue.
+
+### CHK-39: Reads the issues a PR description closes
+
+- **Input:** `Closes #12`; `fixes #3 and resolves #4`; `CLOSED: #7`;
+  `Closes owner/repo#9`; `Part of #12`; `closes 12`; `Closes #`;
+  `encloses #5`
+- **Expected:** `12`; `3`, `4`; `7`; `9`; then nothing for the rest
+- **Why:** GitHub closes an issue only through these keywords, and only
+  when the PR merges into the default branch.
+
+### CHK-40: The issues to close are the ones changed specs newly name
+
+- **Input:** changed specs: a new spec naming `issue: 15`; a spec gaining
+  `issue: 12`; one keeping `issue: 12`; one moving from `issue: 9` to
+  `issue: 12`; one deleted that named `issue: 8`; one with no issue
+- **Expected:** `12`, `15`
+- **Why:** a spec keeps naming the issue that approved it, so a later
+  change to that spec must not have to close it again.
+
+### CHK-41: A spec PR's description closes every spec issue it brings in
+
+- **Input:** issues `12`, `15` with a description closing both; the same
+  with `Part of #15` instead; no issues and any description
+- **Expected:** no problems; one problem (`#15`); no problems
+- **Why:** the spec PR is the last to merge into main, so its closing
+  lines close the spec issue when the work is done.
 
 ## Invariants
 
