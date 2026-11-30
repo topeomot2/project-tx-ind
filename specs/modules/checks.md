@@ -51,6 +51,8 @@ Everything a caller must know to use this module. Tests use only this.
 | `commitProblems`    | function | Whether a commit keeps the red proof's order                     |
 | `messageProblems`   | function | Whether a commit message names the requirements it turns green   |
 | `doneSteps`         | function | The checks "done means" runs on a branch                         |
+| `issueApproval`     | function | Whether an approver gave a spec issue the `approved` label       |
+| `specIssue`         | function | The spec issue a spec's front matter names (`issue: 12`)         |
 
 CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
 `pnpm check:todos`, `pnpm check:red`, and `pnpm red:record`, which writes
@@ -60,7 +62,8 @@ Hooks, which check the same rules before work reaches CI:
 `pnpm hooks:check-edit <file>...` (`--stdin` for proposed content),
 `pnpm hooks:check-commit`, `pnpm hooks:check-msg <file>`,
 `pnpm hooks:check-push`, `pnpm hooks:check-pr --base <branch>` and
-`pnpm hooks:done`. `lefthook.yml` runs them as git hooks; `.claude/settings.json`
+`pnpm hooks:done`. `pnpm spec:approved <issue>` says whether a spec issue
+is approved (it reads the issue's events with the GitHub CLI). `lefthook.yml` runs them as git hooks; `.claude/settings.json`
 runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
 
 ### Error modes
@@ -76,6 +79,7 @@ runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
   requests). Default: the current git branch.
 - `PR_DRAFT`: `true` when the pull request is a draft (set by CI).
   Default: not a draft.
+- Approvers come from `factory.json` (`approvers`).
 - Locked paths come from `factory.json` (`locked.hard` + `locked.light`),
   fill-only paths from `factory.json` (`fill`).
 - A red proof is `red/<topic>.json`: the commit whose new tests failed,
@@ -343,6 +347,35 @@ check the password`, `check the password`, `ACC-3 check`, a merge
   and `check:todos`; todos allowed (`PR_DRAFT=true`) only on the spec
   branch; `check:locks` on both branches but not `main`; `check:red` on
   `impl/orders` only
+
+### CHK-36: A spec issue is approved when an approver last added the approved label
+
+- **Input:** approvers `owner`; events: none; `approved` added by
+  `owner`; added by `bot`; added then removed by `owner`; added and
+  removed by `bot`, then added by `owner` (each after an unrelated `spec`
+  label)
+- **Expected:** not approved, approved, not approved, not approved,
+  approved
+- **Why:** the owner approves a spec by labelling its issue, so any agent
+  can check the approval before it writes tests, and nobody else's label
+  counts.
+
+### CHK-37: Agents may not add or remove the approved label
+
+- **Input:** `gh issue edit 4 --add-label approved`, `--add-label
+spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
+  of `labels[]=approved`, `gh api` DELETE of `.../labels/approved`; and
+  `gh issue edit 4 --add-label spec`, `gh api repos/o/r/issues/4/labels`
+- **Expected:** a problem for each of the first five; none for the last two
+
+### CHK-38: A spec may be approved in a PR when it names an approved spec issue
+
+- **Input:** a draft spec set to `status: approved` with `issue: 12`,
+  where issue 12 is approved; the same with `issue: 13`, which is not; and
+  with no `issue:` line
+- **Expected:** no problems; one problem; one problem
+- **Why:** the owner approves on the spec issue, so the agent that writes
+  the spec PR may mark the spec approved, but only by naming that issue.
 
 ## Invariants
 

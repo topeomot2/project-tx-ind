@@ -10,6 +10,7 @@ import {
   type Paths,
 } from "../../hooks.ts";
 import { parseProof, proofPath } from "../../red.ts";
+import { approvalOf } from "../approval.ts";
 import { git, headBranch, readText, root } from "../shared.ts";
 
 export function manifestPaths(): Paths {
@@ -121,9 +122,11 @@ export function checkEdit(
       ? readText(file)
       : (atRef("HEAD", file) ?? "");
     problems.push(
-      ...approvalProblems(before, after).map(
-        (problem) => `${file}: ${problem}`,
-      ),
+      ...approvalProblems(
+        before,
+        after,
+        (issue) => approvalOf(issue).approved,
+      ).map((problem) => `${file}: ${problem}`),
     );
   }
   return problems;

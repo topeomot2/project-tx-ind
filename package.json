@@ -19,6 +19,7 @@
     "check:locks": "node packages/checks/src/cli/locks.ts",
     "check:red": "node packages/checks/src/cli/red.ts",
     "check:todos": "node packages/checks/src/cli/todos.ts",
+    "spec:approved": "node packages/checks/src/cli/spec-approved.ts",
     "red:record": "node packages/checks/src/cli/red-record.ts",
     "hooks:check-edit": "node packages/checks/src/cli/hooks/check-edit.ts",
     "hooks:check-commit": "node packages/checks/src/cli/hooks/check-commit.ts",

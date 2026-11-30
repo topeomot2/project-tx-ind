@@ -10,7 +10,12 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commandProblems, prProblems, shellWriteTargets } from "../../hooks.ts";
+import {
+  APPROVED,
+  commandProblems,
+  prProblems,
+  shellWriteTargets,
+} from "../../hooks.ts";
 import { git, root } from "../shared.ts";
 import { branch, checkEdit, repoPath } from "./context.ts";
 import { runDone } from "./run-done.ts";
@@ -126,6 +131,13 @@ function preToolProblems(): string[] {
     text(toolInput["event"]).toUpperCase() === "APPROVE"
   ) {
     return ["only the owner approves a pull request"];
+  }
+  const labels = toolInput["labels"];
+  if (
+    github !== undefined &&
+    (Array.isArray(labels) ? labels.includes(APPROVED) : labels === APPROVED)
+  ) {
+    return [`only the owner adds or removes the "${APPROVED}" label`];
   }
   if (github === "create_pull_request") {
     return prProblems({

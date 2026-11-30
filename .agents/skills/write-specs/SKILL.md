@@ -34,9 +34,14 @@ paths, and their pull requests need a human review.
    `packages/contracts` (schema first, type from `z.infer`). The seam is
    the contract: never write a test against a shape that is not in an
    approved contract.
-3. **Stop for approval.** A human approves the spec and its contracts
-   together and sets `status: approved` (or removes `[draft]` from the new
-   requirements). Do not write tests before that.
+3. **Stop for approval.** Open a spec issue from
+   `.github/ISSUE_TEMPLATE/spec.md` holding the spec and its contracts,
+   and stop. The owner discusses it and approves it by adding the
+   `approved` label. Never add or remove that label yourself. When told to
+   continue, run `pnpm spec:approved <issue>`; if it fails, stop again.
+   Then add `issue: <n>` to the spec's header and set `status: approved`
+   (or remove `[draft]` from the new requirements). Do not write tests
+   before that.
 4. **Todos.** Write one todo per requirement in the test file where its
    test will live, titled with its ID and the behaviour in the spec's
    words. The title is fixed from here on: implementation keeps it.

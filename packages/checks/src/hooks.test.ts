@@ -6,6 +6,7 @@ import {
   commitProblems,
   doneSteps,
   editProblems,
+  issueApproval,
   messageProblems,
   prProblems,
   shellWriteTargets,
@@ -205,5 +206,75 @@ describe("hooks", () => {
       [...always, "check:todos PR_DRAFT=false", "check:locks", "check:red"],
       [...always, "check:todos PR_DRAFT=false"],
     ]);
+  });
+
+  it.each([
+    ["no events", [], false],
+    ["labeled by the owner", [["labeled", "owner"]], true],
+    ["labeled by someone else", [["labeled", "bot"]], false],
+    [
+      "labeled by the owner, then removed",
+      [
+        ["labeled", "owner"],
+        ["unlabeled", "owner"],
+      ],
+      false,
+    ],
+    [
+      "labeled by someone else, then by the owner",
+      [
+        ["labeled", "bot"],
+        ["unlabeled", "bot"],
+        ["labeled", "owner"],
+      ],
+      true,
+    ],
+  ] as const)(
+    "CHK-36: a spec issue %s is approved: %s",
+    (_, events, approved) => {
+      const list = [
+        { event: "labeled", actor: "owner", label: "spec" },
+        ...events.map(([event, actor]) => ({
+          event,
+          actor,
+          label: "approved",
+        })),
+      ];
+
+      expect(issueApproval(list, ["owner"]).approved).toBe(approved);
+    },
+  );
+
+  it.each([
+    ["gh issue edit 4 --add-label approved", 1],
+    ["gh issue edit 4 --add-label spec,approved", 1],
+    ["gh pr edit 4 --remove-label approved", 1],
+    ["gh api -X POST repos/o/r/issues/4/labels -f labels[]=approved", 1],
+    ["gh api -X DELETE repos/o/r/issues/4/labels/approved", 1],
+    ["gh issue edit 4 --add-label spec", 0],
+    ["gh api repos/o/r/issues/4/labels", 0],
+  ])("CHK-37: %s has %i problem(s)", (command, count) => {
+    expect(commandProblems(command)).toHaveLength(count);
+  });
+
+  it("CHK-38: a spec may be approved in a PR when it names an approved spec issue", () => {
+    const spec = (status: string, issue: string) =>
+      `---\nid: ORD\nstatus: ${status}\n${issue}---\n\n### ORD-1: Totals\n`;
+    const approvedIssues = (issue: number) => issue === 12;
+
+    expect([
+      approvalProblems(
+        spec("draft", ""),
+        spec("approved", "issue: 12\n"),
+        approvedIssues,
+      ).length,
+      approvalProblems(
+        spec("draft", ""),
+        spec("approved", "issue: 13\n"),
+        approvedIssues,
+      ).length,
+      approvalProblems(spec("draft", ""), spec("approved", ""), approvedIssues)
+        .length,
+    ]).toEqual([0, 1, 1]);
   });
 });
