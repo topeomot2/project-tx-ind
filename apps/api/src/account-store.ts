@@ -3,7 +3,10 @@ import type { AccountStore, StoredUser } from "./accounts.ts";
 
 /** The Postgres adapter for AccountStore, plus table setup and shutdown. */
 export interface PostgresAccountStore extends AccountStore {
-  /** Creates the tables if they are missing. Safe to run at every start. */
+  /**
+   * Creates the tables and columns if they are missing. Safe to run at
+   * every start.
+   */
   migrate(): Promise<void>;
   /** Closes all connections. */
   close(): Promise<void>;
@@ -54,6 +57,10 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
         add column if not exists email_verified boolean not null default false
       `;
       await sql`
+        alter table users
+        add column if not exists about_me text not null default ''
+      `;
+      await sql`
         create table if not exists email_verifications (
           token_hash text primary key,
           user_id uuid not null references users (id) on delete cascade,
@@ -64,10 +71,10 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     async close() {
       await sql.end({ timeout: 5 });
     },
-    async insertUser({ name, email, passwordHash }) {
+    async insertUser({ name, email, passwordHash, aboutMe = "" }) {
       const rows = await sql<Row[]>`
-        insert into users (name, email, password_hash)
-        values (${name}, ${email}, ${passwordHash})
+        insert into users (name, email, password_hash, about_me)
+        values (${name}, ${email}, ${passwordHash}, ${aboutMe})
         on conflict (email) do nothing
         returning *
       `;
@@ -125,11 +132,14 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
       `;
       return row && { userId: row.user_id, expiresAt: row.expires_at };
     },
-    findAboutMe() {
-      throw new Error("NotImplemented");
+    async findAboutMe(userId) {
+      const [row] = await sql<{ about_me: string }[]>`
+        select about_me from users where id = ${userId}
+      `;
+      return row?.about_me;
     },
-    setAboutMe() {
-      throw new Error("NotImplemented");
+    async setAboutMe(userId, aboutMe) {
+      await sql`update users set about_me = ${aboutMe} where id = ${userId}`;
     },
   };
 }
