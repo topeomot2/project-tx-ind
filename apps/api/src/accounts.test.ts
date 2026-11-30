@@ -2,6 +2,7 @@ import { SessionSchema, UserSchema } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { createAccounts, type Accounts } from "./accounts.ts";
 import { fakeAccountStore } from "./testing/fake-account-store.ts";
+import { testPasswords } from "./testing/test-passwords.ts";
 
 const secret = "test-secret-that-is-at-least-32-characters";
 const ada = {
@@ -19,6 +20,7 @@ function setup(start = "2026-11-27T12:00:00.000Z", verifyOnInsert = true) {
     store,
     now: () => clock.now,
     jwtSecret: secret,
+    passwords: testPasswords,
   });
   return { accounts, store, clock };
 }
@@ -135,6 +137,7 @@ describe("accounts", () => {
       store,
       now: () => clock.now,
       jwtSecret: "another-secret-that-is-also-32-characters",
+      passwords: testPasswords,
     });
     const result = await other.logIn({
       email: ada.email,

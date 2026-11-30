@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "./password.ts";
+import {
+  createPasswordHasher,
+  hashPassword,
+  verifyPassword,
+} from "./password.ts";
 
 describe("password hashing", () => {
   it("PWD-1: a password verifies against its own hash", async () => {
@@ -40,5 +44,13 @@ describe("password hashing", () => {
     const hash = await hashPassword("ﬁrst password here");
 
     expect(await verifyPassword("first password here", hash)).toBe(true);
+  });
+
+  it("PWD-8: a hash made with another setting still verifies", async () => {
+    const cheap = createPasswordHasher({ N: 1024, r: 8, p: 1 });
+    const hash = await cheap.hashPassword("correct horse battery");
+
+    expect(await verifyPassword("correct horse battery", hash)).toBe(true);
+    expect(await verifyPassword("correct horse batterY", hash)).toBe(false);
   });
 });

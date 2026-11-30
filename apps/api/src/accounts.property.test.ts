@@ -3,12 +3,14 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createAccounts } from "./accounts.ts";
 import { fakeAccountStore } from "./testing/fake-account-store.ts";
+import { testPasswords } from "./testing/test-passwords.ts";
 
 function setup() {
   return createAccounts({
     store: fakeAccountStore({ verifyOnInsert: true }),
     now: () => new Date("2026-11-27T12:00:00.000Z"),
     jwtSecret: "test-secret-that-is-at-least-32-characters",
+    passwords: testPasswords,
   });
 }
 
@@ -26,7 +28,7 @@ const registerRequest = fc.record({
   password: fc.string({ unit: "binary", minLength: 15, maxLength: 128 }),
 });
 
-// Hashing is slow on purpose, so few runs.
+// Each run hashes; the test hasher is cheap, but keep runs few.
 const slow = { numRuns: 10 };
 
 describe("accounts properties", () => {

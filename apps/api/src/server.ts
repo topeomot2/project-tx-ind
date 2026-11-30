@@ -5,6 +5,7 @@ import { createApp } from "./app.ts";
 import { createPostgresDb } from "./db.ts";
 import { parseEnv } from "./env.ts";
 import { createSmtpMailer } from "./mailer.ts";
+import { createPasswordHasher, productionSettings } from "./password.ts";
 import { createVerification } from "./verification.ts";
 
 const env = parseEnv(process.env);
@@ -15,6 +16,7 @@ const accounts = createAccounts({
   store,
   now: () => new Date(),
   jwtSecret: env.JWT_SECRET,
+  passwords: createPasswordHasher(productionSettings),
 });
 
 const mailer = createSmtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM });
