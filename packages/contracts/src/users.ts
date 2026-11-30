@@ -22,11 +22,23 @@ export const PasswordSchema = z
  */
 export const NameSchema = z.string().trim().min(1).max(100);
 
+/**
+ * An About Me: plain text, outer spaces trimmed, then at most 1000
+ * characters, counted as Unicode code points. Empty means none.
+ */
+export const AboutMeTextSchema = z
+  .string()
+  .trim()
+  .refine((text) => codePoints(text) <= 1000, {
+    error: "About me has at most 1000 characters.",
+  });
+
 /** Body of POST /users. */
 export const RegisterRequestSchema = z.object({
   name: NameSchema,
   email: EmailSchema,
   password: PasswordSchema,
+  aboutMe: AboutMeTextSchema.optional(),
 });
 
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
@@ -84,3 +96,21 @@ export const ResendVerificationRequestSchema = z.object({
 export type ResendVerificationRequest = z.infer<
   typeof ResendVerificationRequestSchema
 >;
+
+/** Body of a GET or PUT /users/me/about answer: the user's own About Me. */
+export const AboutMeSchema = z.strictObject({
+  name: NameSchema,
+  aboutMe: AboutMeTextSchema,
+});
+
+export type AboutMe = z.infer<typeof AboutMeSchema>;
+
+/**
+ * Body of PUT /users/me/about. Strict, so a name, email or password in it
+ * makes it invalid: they cannot be changed this way.
+ */
+export const UpdateAboutMeRequestSchema = z.strictObject({
+  aboutMe: AboutMeTextSchema,
+});
+
+export type UpdateAboutMeRequest = z.infer<typeof UpdateAboutMeRequestSchema>;

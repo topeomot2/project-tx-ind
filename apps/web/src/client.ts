@@ -1,9 +1,12 @@
 import {
+  AboutMeSchema,
   SessionSchema,
   UserSchema,
+  type AboutMe,
   type LogInRequest,
   type RegisterRequest,
   type Session,
+  type UpdateAboutMeRequest,
   type User,
 } from "@repo/contracts";
 import type { z } from "zod";
@@ -24,6 +27,11 @@ export interface ApiClient {
   logOut(token: string): Promise<Result<null, "unauthenticated">>;
   verifyEmail(token: string): Promise<Result<null, "invalid_token">>;
   resendVerification(email: string): Promise<null>;
+  aboutMe(token: string): Promise<Result<AboutMe, "unauthenticated">>;
+  updateAboutMe(
+    token: string,
+    request: UpdateAboutMeRequest,
+  ): Promise<Result<AboutMe, "unauthenticated" | "validation_failed">>;
 }
 
 export interface ApiClientDeps {
@@ -140,6 +148,33 @@ export function createApiClient({ baseUrl, fetch }: ApiClientDeps): ApiClient {
         throw unexpected("POST", "/email-verifications/resend", response);
       }
       return null;
+    },
+    async aboutMe(token) {
+      const response = await send("GET", "/users/me/about", { token });
+      switch (response.status) {
+        case 200:
+          return { ok: true, value: await read(response, AboutMeSchema) };
+        case 401:
+          return { ok: false, code: "unauthenticated" };
+        default:
+          throw unexpected("GET", "/users/me/about", response);
+      }
+    },
+    async updateAboutMe(token, request) {
+      const response = await send("PUT", "/users/me/about", {
+        body: request,
+        token,
+      });
+      switch (response.status) {
+        case 200:
+          return { ok: true, value: await read(response, AboutMeSchema) };
+        case 401:
+          return { ok: false, code: "unauthenticated" };
+        case 400:
+          return { ok: false, code: "validation_failed" };
+        default:
+          throw unexpected("PUT", "/users/me/about", response);
+      }
     },
   };
 }

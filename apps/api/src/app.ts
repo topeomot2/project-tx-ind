@@ -3,7 +3,9 @@ import {
   LogInRequestSchema,
   RegisterRequestSchema,
   ResendVerificationRequestSchema,
+  UpdateAboutMeRequestSchema,
   VerifyEmailRequestSchema,
+  type AboutMe,
   type ApiError,
   type Health,
   type Session,
@@ -114,6 +116,33 @@ export function createApp({
       return c.json(unauthenticated, 401);
     }
     return c.json(user satisfies User);
+  });
+
+  // About Me routes: specs/product/about-me.md.
+  app.get("/users/me/about", async (c) => {
+    const token = bearerToken(c.req.header("authorization"));
+    const result =
+      token === undefined ? undefined : await accounts.aboutMe(token);
+    if (result?.ok !== true) {
+      return c.json(unauthenticated, 401);
+    }
+    return c.json(result.value satisfies AboutMe);
+  });
+
+  app.put("/users/me/about", async (c) => {
+    const token = bearerToken(c.req.header("authorization"));
+    if (token === undefined) {
+      return c.json(unauthenticated, 401);
+    }
+    const body = await parseBody(c.req.raw, UpdateAboutMeRequestSchema);
+    if (!body.ok) {
+      return c.json(body.error, 400);
+    }
+    const result = await accounts.updateAboutMe(token, body.value);
+    if (!result.ok) {
+      return c.json(unauthenticated, 401);
+    }
+    return c.json(result.value satisfies AboutMe);
   });
 
   app.delete("/users/me/sessions", async (c) => {

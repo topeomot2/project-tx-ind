@@ -1,7 +1,17 @@
 ---
 id: WCL
 status: approved
-contracts: [ApiError, RegisterRequest, User, LogInRequest, Session]
+issue: 15
+contracts:
+  [
+    ApiError,
+    RegisterRequest,
+    User,
+    LogInRequest,
+    Session,
+    AboutMe,
+    UpdateAboutMeRequest,
+  ]
 ---
 
 # Web api client
@@ -19,11 +29,11 @@ session (`web-session.md`) or check form fields (`web-forms.md`).
 
 ### Exports
 
-| Export            | Kind     | Summary                                               |
-| ----------------- | -------- | ----------------------------------------------------- |
-| `createApiClient` | function | `createApiClient({ baseUrl, fetch })`: an `ApiClient` |
-| `ApiClient`       | type     | `register`, `logIn`, `me`, `logOut` (below)           |
-| `Result`          | type     | `{ ok: true, value } \| { ok: false, code }`          |
+| Export            | Kind     | Summary                                                                 |
+| ----------------- | -------- | ----------------------------------------------------------------------- |
+| `createApiClient` | function | `createApiClient({ baseUrl, fetch })`: an `ApiClient`                   |
+| `ApiClient`       | type     | `register`, `logIn`, `me`, `logOut`, `aboutMe`, `updateAboutMe` (below) |
+| `Result`          | type     | `{ ok: true, value } \| { ok: false, code }`                            |
 
 `fetch` has the shape of the global `fetch`; the app passes the real one
 and `baseUrl` from `VITE_API_URL` (`web.md`), such as
@@ -32,12 +42,14 @@ and `baseUrl` from `VITE_API_URL` (`web.md`), such as
 
 `ApiClient` (all async):
 
-| Method                      | Request                                   | Returns                                              |
-| --------------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| `register(RegisterRequest)` | `POST /users`, JSON body                  | `Result<User, "email_taken" \| "validation_failed">` |
-| `logIn(LogInRequest)`       | `POST /sessions`, JSON body               | `Result<Session, "invalid_credentials">`             |
-| `me(token)`                 | `GET /users/me`, bearer token             | `Result<User, "unauthenticated">`                    |
-| `logOut(token)`             | `DELETE /users/me/sessions`, bearer token | `Result<null, "unauthenticated">`                    |
+| Method                                       | Request                                           | Returns                                                     |
+| -------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
+| `register(RegisterRequest)`                  | `POST /users`, JSON body                          | `Result<User, "email_taken" \| "validation_failed">`        |
+| `logIn(LogInRequest)`                        | `POST /sessions`, JSON body                       | `Result<Session, "invalid_credentials">`                    |
+| `me(token)`                                  | `GET /users/me`, bearer token                     | `Result<User, "unauthenticated">`                           |
+| `logOut(token)`                              | `DELETE /users/me/sessions`, bearer token         | `Result<null, "unauthenticated">`                           |
+| `aboutMe(token)`                             | `GET /users/me/about`, bearer token               | `Result<AboutMe, "unauthenticated">`                        |
+| `updateAboutMe(token, UpdateAboutMeRequest)` | `PUT /users/me/about`, JSON body and bearer token | `Result<AboutMe, "unauthenticated" \| "validation_failed">` |
 
 A JSON body is sent with `content-type: application/json`. A bearer token
 is sent as `authorization: Bearer <token>`.
@@ -50,6 +62,8 @@ is sent as `authorization: Bearer <token>`.
 | `register` gets `400`                                       | `{ ok: false, code: "validation_failed" }`   |
 | `logIn` gets `401`                                          | `{ ok: false, code: "invalid_credentials" }` |
 | `me` or `logOut` gets `401`                                 | `{ ok: false, code: "unauthenticated" }`     |
+| `aboutMe` or `updateAboutMe` gets `401`                     | `{ ok: false, code: "unauthenticated" }`     |
+| `updateAboutMe` gets `400`                                  | `{ ok: false, code: "validation_failed" }`   |
 | Any other status, or a success body that fails its contract | throws an `Error`                            |
 | `fetch` rejects (network down)                              | the rejection is passed on                   |
 
@@ -132,6 +146,26 @@ a scripted `Response`, and `baseUrl: "/api"`.
   `me` and it answers `200` with `{ name: "Ada" }`
 - **Expected:** both reject with an `Error`
 
+### WCL-13: About Me sends the token and returns the About Me
+
+- **Input:** `aboutMe("T")`; the fake answers `200` with
+  `{ name: "Ada Lovelace", aboutMe: "Hi" }`, then `401` with
+  `code: "unauthenticated"`
+- **Expected:** one `GET /api/users/me/about` with
+  `authorization: Bearer T`; `{ ok: true, value: <that AboutMe> }`, then
+  `{ ok: false, code: "unauthenticated" }`
+
+### WCL-14: Update About Me sends the body and the token
+
+- **Input:** `updateAboutMe("T", { aboutMe: "New" })`; the fake answers
+  `200` with `{ name: "Ada Lovelace", aboutMe: "New" }`, then `401` with
+  `code: "unauthenticated"`, then `400` with `code: "validation_failed"`
+- **Expected:** one `PUT /api/users/me/about` with
+  `content-type: application/json`, `authorization: Bearer T` and JSON
+  `{ aboutMe: "New" }`; `{ ok: true, value: <that AboutMe> }`, then
+  `{ ok: false, code: "unauthenticated" }`, then
+  `{ ok: false, code: "validation_failed" }`
+
 ## Invariants
 
 ### WCL-9: Unexpected statuses throw
@@ -139,6 +173,12 @@ a scripted `Response`, and `baseUrl: "/api"`.
 For every method and every status from 200 to 599 that is not in its row
 of the tables above (for example `500` for any method, `409` for `logIn`,
 `200` for `logOut`), the method rejects with an `Error`.
+
+### WCL-15: Unexpected statuses throw for the About Me calls
+
+For `aboutMe` and `updateAboutMe`, and every status from 200 to 599 that
+is not in its row of the tables above, the method rejects with an
+`Error`.
 
 ## Safeguards
 

@@ -10,7 +10,8 @@ Where it lives: `apps/web`
 
 ## Purpose
 
-The React app that shows the pages in `specs/product/web.md`. Vite builds
+The React app that shows the pages in `specs/product/web.md` and
+`specs/product/about-me.md`. Vite builds
 it into static files that any static host can serve. It calls the api at
 `VITE_API_URL`, which may be another origin (`specs/product/web-access.md`). The pages
 are checked by the E2E tests for that spec; the logic behind them lives in
@@ -39,7 +40,8 @@ None: it is an app. `src/main.tsx` mounts it on `index.html`.
 - `VITE_API_URL`: the api's base URL, read at build time. Default
   `http://localhost:3000`, the api's default. The api must list the web
   app's origin in `WEB_ORIGINS`.
-- Routes: `/register`, `/verify-email`, `/login`, `/`. The static host
+- Routes: `/register`, `/verify-email`, `/login`, `/`, `/about-me` and
+  `/personal-details` (`specs/product/about-me.md`). The static host
   must answer every route with `index.html` (Vite preview does).
 
 ## Examples

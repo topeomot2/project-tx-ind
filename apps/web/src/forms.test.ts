@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { registerErrors } from "./forms.ts";
+import { aboutMeErrors } from "./forms.ts";
 
 const valid = {
   name: "Ada Lovelace",
@@ -42,5 +43,28 @@ describe("register form checks", () => {
 
   it("WFORM-4: password length counts characters, not code units", () => {
     expect(registerErrors({ ...valid, password: "🔑".repeat(15) })).toEqual({});
+  });
+
+  it("WFORM-6: the register form checks the About Me", () => {
+    const aboutMeMessage = "About me has at most 1000 characters.";
+
+    const tooLong = registerErrors({ ...valid, aboutMe: "a".repeat(1001) });
+    const longest = registerErrors({ ...valid, aboutMe: "a".repeat(1000) });
+    const none = registerErrors(valid);
+
+    expect(tooLong).toEqual({ aboutMe: aboutMeMessage });
+    expect(longest).toEqual({});
+    expect(none).toEqual({});
+  });
+  it("WFORM-7: the About Me form checks the length", () => {
+    const aboutMeMessage = "About me has at most 1000 characters.";
+
+    const empty = aboutMeErrors({ aboutMe: "" });
+    const longest = aboutMeErrors({ aboutMe: "a".repeat(1000) });
+    const tooLong = aboutMeErrors({ aboutMe: "a".repeat(1001) });
+
+    expect(empty).toEqual({});
+    expect(longest).toEqual({});
+    expect(tooLong).toEqual({ aboutMe: aboutMeMessage });
   });
 });

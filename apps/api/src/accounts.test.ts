@@ -323,3 +323,83 @@ describe("accounts and verified emails", () => {
     SessionSchema.parse(after.ok ? after.value : undefined);
   });
 });
+
+describe("accounts and About Me", () => {
+  it("ACC-17: register keeps the About Me", async () => {
+    const { accounts } = setup();
+    const adaWithAboutMe = { ...ada, aboutMe: "I write notes." };
+    const token = await registerAndLogIn(accounts, adaWithAboutMe);
+
+    const result = await accounts.aboutMe(token);
+
+    expect(result).toEqual({
+      ok: true,
+      value: { name: "Ada Lovelace", aboutMe: "I write notes." },
+    });
+  });
+  it("ACC-18: register without an About Me gives an empty one", async () => {
+    const { accounts } = setup();
+    const token = await registerAndLogIn(accounts);
+
+    const result = await accounts.aboutMe(token);
+
+    expect(result).toEqual({
+      ok: true,
+      value: { name: "Ada Lovelace", aboutMe: "" },
+    });
+  });
+  it("ACC-19: update replaces the About Me and keeps the session", async () => {
+    const { accounts } = setup();
+    const token = await registerAndLogIn(accounts);
+
+    const updated = await accounts.updateAboutMe(token, { aboutMe: "New" });
+    const read = await accounts.aboutMe(token);
+    const user = await accounts.authenticate(token);
+    const logIn = await accounts.logIn(ada);
+
+    const expected = {
+      ok: true,
+      value: { name: "Ada Lovelace", aboutMe: "New" },
+    };
+    expect(updated).toEqual(expected);
+    expect(read).toEqual(expected);
+    expect(user).toMatchObject({ name: "Ada Lovelace", email: ada.email });
+    expect(logIn.ok).toBe(true);
+  });
+  it("ACC-20: update changes only that user's About Me", async () => {
+    const { accounts } = setup();
+    const userA = { ...ada, aboutMe: "A" };
+    const userB = {
+      name: "Grace Hopper",
+      email: "grace@example.com",
+      password: "another long password",
+      aboutMe: "B",
+    };
+    const tokenA = await registerAndLogIn(accounts, userA);
+    const tokenB = await registerAndLogIn(accounts, userB);
+
+    await accounts.updateAboutMe(tokenA, { aboutMe: "A2" });
+    const result = await accounts.aboutMe(tokenB);
+
+    expect(result).toEqual({
+      ok: true,
+      value: { name: "Grace Hopper", aboutMe: "B" },
+    });
+  });
+  it("ACC-21: About Me needs a valid token", async () => {
+    const { accounts, clock } = setup("2026-11-27T12:00:00.000Z");
+    const token = await registerAndLogIn(accounts);
+    clock.now = new Date("2026-11-28T12:00:00.000Z");
+
+    const results = [
+      await accounts.aboutMe("not-a-jwt"),
+      await accounts.aboutMe(token),
+      await accounts.updateAboutMe("not-a-jwt", { aboutMe: "After" }),
+      await accounts.updateAboutMe(token, { aboutMe: "After" }),
+    ];
+
+    for (const result of results) {
+      expect(result).toEqual({ ok: false, code: "unauthenticated" });
+    }
+  });
+});

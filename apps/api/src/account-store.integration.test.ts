@@ -141,4 +141,47 @@ describe("Postgres account store", () => {
     expect(second).toBeUndefined();
     expect(unknown).toBeUndefined();
   });
+
+  it("STORE-9: the About Me given at insert can be found", async () => {
+    const withAboutMe = await store.insertUser({
+      name: "Store Nine",
+      email: "store9@example.com",
+      passwordHash: "h1",
+      aboutMe: "Nine",
+    });
+    const without = await store.insertUser({
+      name: "Store Nine B",
+      email: "store9b@example.com",
+      passwordHash: "h1",
+    });
+    const idWith = withAboutMe === "email_taken" ? "" : withAboutMe.id;
+    const idWithout = without === "email_taken" ? "" : without.id;
+
+    const found = await store.findAboutMe(idWith);
+    const empty = await store.findAboutMe(idWithout);
+
+    expect(found).toBe("Nine");
+    expect(empty).toBe("");
+  });
+  it("STORE-10: setAboutMe replaces the About Me and nothing else", async () => {
+    const inserted = await store.insertUser({
+      name: "Store Ten",
+      email: "store10@example.com",
+      passwordHash: "h1",
+      aboutMe: "Before",
+    });
+    const id = inserted === "email_taken" ? "" : inserted.id;
+
+    await store.setAboutMe(id, "Ten");
+    const aboutMe = await store.findAboutMe(id);
+    const user = await store.findUserById(id);
+
+    expect(aboutMe).toBe("Ten");
+    expect(user).toMatchObject({ passwordHash: "h1", tokenVersion: 0 });
+  });
+  it("STORE-11: an unknown user has no About Me", async () => {
+    const found = await store.findAboutMe(randomUUID());
+
+    expect(found).toBeUndefined();
+  });
 });

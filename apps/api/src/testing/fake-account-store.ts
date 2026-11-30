@@ -19,6 +19,7 @@ export function fakeAccountStore({
 } {
   const users = new Map<string, StoredUser>();
   const verifications = new Map<string, { userId: string; expiresAt: Date }>();
+  const aboutMes = new Map<string, string>();
   const received: unknown[] = [];
 
   function update(userId: string, change: Partial<StoredUser>) {
@@ -38,13 +39,15 @@ export function fakeAccountStore({
       if ([...users.values()].some((u) => u.email === user.email)) {
         return Promise.resolve("email_taken");
       }
+      const { aboutMe = "", ...fields } = user;
       const stored = {
-        ...user,
+        ...fields,
         id: randomUUID(),
         tokenVersion: 0,
         emailVerified: verifyOnInsert,
       };
       users.set(stored.id, stored);
+      aboutMes.set(stored.id, aboutMe);
       return Promise.resolve({ ...stored });
     },
     findUserByEmail(email) {
@@ -84,6 +87,18 @@ export function fakeAccountStore({
       const found = verifications.get(tokenHash);
       verifications.delete(tokenHash);
       return Promise.resolve(found && { ...found });
+    },
+    findAboutMe(userId) {
+      received.push(userId);
+      return Promise.resolve(aboutMes.get(userId));
+    },
+    setAboutMe(userId, aboutMe) {
+      received.push(userId, aboutMe);
+      if (!users.has(userId)) {
+        return Promise.reject(new Error(`No user ${userId}`));
+      }
+      aboutMes.set(userId, aboutMe);
+      return Promise.resolve();
     },
   };
 }

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  AboutMeSchema,
+  AboutMeTextSchema,
   ChangePasswordRequestSchema,
   LogInRequestSchema,
   RegisterRequestSchema,
   ResendVerificationRequestSchema,
   SessionSchema,
+  UpdateAboutMeRequestSchema,
   UserSchema,
   VerifyEmailRequestSchema,
 } from "./index.ts";
@@ -188,5 +191,77 @@ describe("ResendVerificationRequestSchema", () => {
     { body: {}, valid: false },
   ])("UCON-13: $body is valid: $valid", ({ body, valid }) => {
     expect(ResendVerificationRequestSchema.safeParse(body).success).toBe(valid);
+  });
+});
+
+describe("AboutMeTextSchema", () => {
+  it("UCON-14: trims the outer spaces", () => {
+    expect(AboutMeTextSchema.parse("  Hi  ")).toBe("Hi");
+  });
+
+  it.each([
+    { label: "empty", text: "", valid: true },
+    { label: "1000 letters", text: "a".repeat(1000), valid: true },
+    { label: "1001 letters", text: "a".repeat(1001), valid: false },
+    { label: "1000 emoji", text: "🔑".repeat(1000), valid: true },
+    { label: "1001 emoji", text: "🔑".repeat(1001), valid: false },
+  ])("UCON-14: $label is valid: $valid", ({ text, valid }) => {
+    expect(AboutMeTextSchema.safeParse(text).success).toBe(valid);
+  });
+});
+
+describe("RegisterRequestSchema with an About Me", () => {
+  it.each([
+    { label: "no aboutMe", body: register, valid: true },
+    {
+      label: "a short aboutMe",
+      body: { ...register, aboutMe: "Hi" },
+      valid: true,
+    },
+    {
+      label: "a 1001-character aboutMe",
+      body: { ...register, aboutMe: "a".repeat(1001) },
+      valid: false,
+    },
+    { label: "a number", body: { ...register, aboutMe: 5 }, valid: false },
+  ])("UCON-15: $label is valid: $valid", ({ body, valid }) => {
+    expect(RegisterRequestSchema.safeParse(body).success).toBe(valid);
+  });
+});
+
+describe("UpdateAboutMeRequestSchema", () => {
+  it.each([
+    { label: "aboutMe alone", body: { aboutMe: "Hi" }, valid: true },
+    { label: "nothing", body: {}, valid: false },
+    {
+      label: "an email",
+      body: { aboutMe: "Hi", email: "eve@example.com" },
+      valid: false,
+    },
+    { label: "a name", body: { aboutMe: "Hi", name: "Eve" }, valid: false },
+    {
+      label: "a password",
+      body: { aboutMe: "Hi", password: "a whole new password" },
+      valid: false,
+    },
+  ])("UCON-16: $label is valid: $valid", ({ body, valid }) => {
+    expect(UpdateAboutMeRequestSchema.safeParse(body).success).toBe(valid);
+  });
+});
+
+describe("AboutMeSchema", () => {
+  it.each([
+    {
+      label: "name and aboutMe",
+      body: { name: "Ada Lovelace", aboutMe: "Hi" },
+      valid: true,
+    },
+    {
+      label: "an extra email",
+      body: { name: "Ada Lovelace", aboutMe: "Hi", email: "ada@example.com" },
+      valid: false,
+    },
+  ])("UCON-17: $label is valid: $valid", ({ body, valid }) => {
+    expect(AboutMeSchema.safeParse(body).success).toBe(valid);
   });
 });
