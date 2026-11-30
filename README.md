@@ -4,28 +4,100 @@
 [![Mutation testing](https://github.com/topeomot2/project-tx-ind/actions/workflows/mutation.yml/badge.svg)](https://github.com/topeomot2/project-tx-ind/actions/workflows/mutation.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-I wanted to know whether AI coding agents could build real features
-without me watching every keystroke, and still produce work I'd trust.
-This repo is my answer so far. It's a TypeScript monorepo set up like a
-small factory: I decide what gets built, agents write the specs, tests and
-code, and a set of scripts makes sure they follow the same discipline I'd
-expect from a careful engineer.
+I don't need convincing that AI can write code. It clearly can. What I
+wanted to find out, as a senior engineer, was what it takes to make that
+code **reliable**: reliable enough that I could one day let agents run on
+their own and still sleep well after a deploy.
 
-The thing being built is a small web app with user accounts, email
+My answer is that the model is the easy part. The work is in two things
+around it:
+
+1. **Structure** that guides the agent to the right result efficiently,
+   instead of letting it wander.
+2. **Verification** that checks the output, so I'm not relying on the
+   agent's word that it's done.
+
+Most of the time on this project went into those two things. This repo is
+the result: a TypeScript monorepo set up as a small software factory. I
+decide what gets built, agents write the specs, tests and code, and
+scripts check that they followed the process.
+
+The product it builds is a small web app with user accounts, email
 verification, log in and log out. It's deliberately ordinary. The
-interesting part is the process around it.
+interesting part is everything around it.
 
-## The problem I was solving
+## How I think about it
 
-Agents are quick, but when I gave them free rein I kept seeing the same
-habits. They wrote the code first and the tests afterwards, so the tests
-only confirmed whatever the code happened to do. When a test failed, they
-sometimes "fixed" it by changing the test, or even the spec. And nothing
-stopped them from approving their own work.
+### Keep the surface area small: one language per factory
 
-Asking nicely in a prompt didn't fix this reliably. So I moved every rule
-I could into code. If a script can check it, a script does, and it checks
-it three times: while the agent edits, when it commits, and again in CI.
+A factory that tries to handle every language and every stack ends up
+with vague rules that are hard to check. So I shrank the scope as far as
+I sensibly could, and the smallest unit that still makes sense is a
+single language. Every language has its own tooling, its own idioms and
+its own idea of what good code looks like, and a factory should lean into
+those instead of papering over them.
+
+This one is built for TypeScript and nothing else. That lets it use the
+tools TypeScript developers already trust as guardrails. Strict-mode
+TypeScript gives the agent fast, cheap feedback before a test even runs.
+Zod schemas are the contracts between modules and apps. Vitest,
+fast-check, Playwright and Stryker cover the different levels of
+testing. pnpm and Turborepo keep the monorepo fast. A factory for Go or
+Python would look different, and it should.
+
+### TDD, without reinventing it
+
+I believe in test-driven development because it forces discipline: you
+say what the code must do before you write it, and you prove the test can
+fail. That discipline matters even more for an agent than for a person.
+
+I didn't invent my own version. I studied three open-source TDD skills
+written for AI agents, compared them point by point, and kept the parts
+that fit:
+
+- **Matt Pocock's [`tdd`](https://github.com/mattpocock/skills)** for
+  what makes a test worth keeping: test behaviour through public
+  interfaces, take expected values from an independent source, and mock
+  only at system boundaries.
+- **Jesse Vincent's
+  [`test-driven-development`](https://github.com/obra/superpowers)** for
+  keeping an agent honest: watch every test fail for the right reason
+  first, and catch the excuses agents make for skipping that step.
+- **NarAI Labs'
+  [`claude-agentic-tdd`](https://github.com/narailabs/claude-agentic-tdd)**,
+  built for Claude Code, for its central idea: don't trust the agent to
+  report red and green, check them with scripts. It also gave me the
+  separation between the agent that writes tests and the agent that
+  writes code.
+
+Together they became the skills in [`.agents/skills/`](.agents/skills)
+(`tdd-contracts`, `write-specs` and `implement`), with credit and licences
+in [`LICENSES/`](LICENSES). The factory's own contribution is the
+enforcement layer: the locks, the red proof and the hooks described
+below.
+
+### Split the work into stages, each with its own gate
+
+I divided the process the way I'd want a team to work. Specs are agreed
+before anyone writes tests, tests are written and shown to fail before
+anyone writes code, and a human signs off at each gate. Each stage has
+clear inputs, clear outputs and its own checks, so a mistake is caught at
+the stage that made it, not three steps later.
+
+The goal is peace of mind. When I eventually go fully automatic, I want
+the structure itself, not my constant attention, to be what keeps the
+quality up. Today I still approve every spec and every merge. The point is
+that once the process is solid, those approvals become a quick look
+rather than a full review.
+
+### Rules live in code, not in prompts
+
+Left alone, agents tend to write the code first and the tests after, so
+the tests only confirm what the code already does. When a test fails,
+they sometimes "fix" it by changing the test or even the spec. Asking
+nicely in a prompt doesn't stop this reliably. So every rule that a
+script can check is checked three times: while the agent edits, when it
+commits, and again in CI.
 
 ## How a feature gets built
 
