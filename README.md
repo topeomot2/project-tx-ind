@@ -1,4 +1,4 @@
-# Project TX: a software factory for AI coding agents
+# Project TX: an AI software factory for TypeScript applications
 
 [![CI](https://github.com/topeomot2/project-tx-ind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/topeomot2/project-tx-ind/actions/workflows/ci.yml)
 [![Mutation testing](https://github.com/topeomot2/project-tx-ind/actions/workflows/mutation.yml/badge.svg)](https://github.com/topeomot2/project-tx-ind/actions/workflows/mutation.yml)
@@ -262,18 +262,20 @@ Local hooks aren't a security boundary. They run on the same machine as
 the agent and are configured from files in the repo, so they give fast
 feedback, not guarantees. Here's what each layer actually does.
 
-| Layer                                                          | What it does                                                                                                                                        | Its limits                                                                                        |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Agent hooks ([`.claude/settings.json`](.claude/settings.json)) | Stop rule-breaking edits and commands before they happen                                                                                            | Local, and only for agents that run them                                                          |
-| Git hooks ([`lefthook.yml`](lefthook.yml))                     | Re-check the rules on every commit and push                                                                                                         | Local. `--no-verify` skips them (the agent hooks refuse that flag, but a person can still use it) |
-| CI ([`ci.yml`](.github/workflows/ci.yml))                      | Runs every check and test on GitHub for every PR                                                                                                    | Reports pass or fail. Something else has to stop a red PR from merging                            |
-| `main` ruleset on GitHub                                       | No direct pushes, force pushes or deletion. Merges need a PR with one approval and four green checks: Check, Locks, Integration tests and E2E tests | Repository admins can bypass it, including the required checks                                    |
-| My review                                                      | Approving specs, reviewing spec PRs, merging                                                                                                        | Only as good as my attention                                                                      |
+| Layer                                                          | What it does                                                                                                             | Its limits                                                                                        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Agent hooks ([`.claude/settings.json`](.claude/settings.json)) | Stop rule-breaking edits and commands before they happen                                                                 | Local, and only for agents that run them                                                          |
+| Git hooks ([`lefthook.yml`](lefthook.yml))                     | Re-check the rules on every commit and push                                                                              | Local. `--no-verify` skips them (the agent hooks refuse that flag, but a person can still use it) |
+| CI ([`ci.yml`](.github/workflows/ci.yml))                      | Runs every check and test on GitHub for every PR                                                                         | Reports pass or fail. Something else has to stop a red PR from merging                            |
+| `main: checks` ruleset on GitHub                               | No direct pushes, force pushes or deletion. Merges need four green checks: Check, Locks, Integration tests and E2E tests | Nobody can bypass it, admins included                                                             |
+| `main: review` ruleset on GitHub                               | Merges need a PR with one approval                                                                                       | Repository admins can bypass it, for now                                                          |
+| My review                                                      | Approving specs, reviewing spec PRs, merging                                                                             | Only as good as my attention                                                                      |
 
 Putting that together:
 
 - **Prevented by GitHub:** pushing straight to `main`, rewriting its
-  history, or deleting it.
+  history, deleting it, or merging a PR whose checks aren't all green.
+  That holds for admins too.
 - **Caught by CI on every PR:** implementation changing locked paths or
   existing test lines, missing or invalid red proofs, leftover todos,
   requirements without tests, a spec PR that doesn't close its issue, and
@@ -288,12 +290,15 @@ Putting that together:
   [`CODEOWNERS`](.github/CODEOWNERS) lists them, but the ruleset doesn't
   require code owner review). Also merging. Since agent PRs show me as
   author, and GitHub won't let an author approve their own PR, I merge as
-  an admin. That means "never merge a red PR" is my discipline, not
-  something GitHub enforces.
+  an admin, which bypasses only the review rule. A red PR still can't
+  merge.
 
-Closing those last gaps means giving agents their own GitHub identity,
-so the ruleset can require my approval and drop the admin bypass. That's
-the next step before going fully automatic.
+The admin bypass is a temporary measure while I'm developing the
+factory. Where this is heading: my only job is to work out the spec with
+an agent and approve it. Everything after that (tests, code, review and
+merging) is owned by agents and gated by the checks. Getting there means
+giving agents their own GitHub identity, so the review ruleset can trust
+their actions and drop the admin bypass.
 
 ## See it in action
 
@@ -392,7 +397,8 @@ product. A few things I know are still missing:
   through one spec PR and my review.
 - Mutation testing reports a score but doesn't fail the build, and it
   doesn't run the integration or end-to-end tests yet.
-- Agents act through my GitHub account, and I merge as an admin. See the
+- Agents act through my GitHub account, and for now I merge as an admin.
+  The goal is for agents to own everything after spec approval. See the
   [trust model](#trust-model-whats-enforced-where).
 - Some safeguards, such as keeping production password hashing at OWASP's
   recommended settings, are checked in review rather than by a test.

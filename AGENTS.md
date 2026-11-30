@@ -159,13 +159,21 @@ everything.
 
 ## Approval
 
-The owner's approval of a spec, its contracts and each PR is the real
-gate; agents never approve their own work. A spec is approved on its spec
-issue, by the owner's `approved` label (`factory.json` "approvers"). PRs that agents open can show
-the owner as author, and GitHub does not let an author approve their own
-PR. So the `main` ruleset lets repository admins bypass the review, and
-the owner merges as admin after approving in writing (in the PR or the
-task thread). Required checks still apply.
+**Target model.** The owner's only part is working out the spec with an
+agent and approving it: a spec is approved on its spec issue, by the
+owner's `approved` label (`factory.json` "approvers"). Everything after
+that (tests, code, review and merging) belongs to agents, gated by the
+checks. Agents never approve their own work.
+
+**For now, during development**, the owner also approves and merges each
+PR. PRs that agents open can show the owner as author, and GitHub does
+not let an author approve their own PR, so the `main: review` ruleset
+(one approval) lets repository admins bypass it. The owner merges as admin after approving in
+writing (in the PR or the task thread). The `main: checks` ruleset (the four
+required checks, no force push, no deletion) has no bypass, so nobody,
+admins included, can merge a PR until every check is green. This bypass is
+temporary. It goes once agents have their own GitHub identity and own the
+merge.
 
 ## Done means
 
