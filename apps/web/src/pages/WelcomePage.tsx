@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { User } from "@repo/contracts";
 import type { ApiClient } from "../client.ts";
 import { navigate } from "../navigation.ts";
@@ -68,9 +68,34 @@ export function WelcomePage({
   return (
     <section>
       <h1>Welcome, {user.name}</h1>
+      <nav>
+        <ul>
+          <li>
+            <PageLink path="/about-me">About me</PageLink>
+          </li>
+          <li>
+            <PageLink path="/personal-details">Edit personal details</PageLink>
+          </li>
+        </ul>
+      </nav>
       <button type="button" onClick={() => void logOut()}>
         Log out
       </button>
     </section>
+  );
+}
+
+/** A link to another page of the app that does not reload it. */
+function PageLink({ path, children }: { path: string; children: ReactNode }) {
+  return (
+    <a
+      href={path}
+      onClick={(event) => {
+        event.preventDefault();
+        navigate(path);
+      }}
+    >
+      {children}
+    </a>
   );
 }

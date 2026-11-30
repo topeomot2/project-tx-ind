@@ -19,6 +19,7 @@ const types: Record<Field, string> = {
 
 export function RegisterPage({ client }: { client: ApiClient }) {
   const [values, setValues] = useState({ name: "", email: "", password: "" });
+  const [aboutMe, setAboutMe] = useState("");
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [alert, setAlert] = useState<string | undefined>();
   const [sentTo, setSentTo] = useState<string | undefined>();
@@ -27,14 +28,16 @@ export function RegisterPage({ client }: { client: ApiClient }) {
   async function submit(event: SyntheticEvent) {
     event.preventDefault();
     setAlert(undefined);
-    const found = registerErrors(values);
+    const found = registerErrors({ ...values, aboutMe });
     setErrors(found);
     if (Object.keys(found).length > 0) {
       return;
     }
     setBusy(true);
     try {
-      const result = await client.register(values);
+      const result = await client.register(
+        aboutMe.trim() === "" ? values : { ...values, aboutMe },
+      );
       if (result.ok) {
         setSentTo(result.value.email);
       } else if (result.code === "email_taken") {
@@ -86,6 +89,27 @@ export function RegisterPage({ client }: { client: ApiClient }) {
             )}
           </div>
         ))}
+        <div className="field">
+          <label htmlFor="aboutMe">About me</label>
+          <textarea
+            id="aboutMe"
+            name="aboutMe"
+            rows={4}
+            value={aboutMe}
+            aria-invalid={errors.aboutMe !== undefined}
+            aria-describedby={
+              errors.aboutMe === undefined ? undefined : "aboutMe-error"
+            }
+            onChange={(event) => {
+              setAboutMe(event.target.value);
+            }}
+          />
+          {errors.aboutMe === undefined ? null : (
+            <p className="error" id="aboutMe-error">
+              {errors.aboutMe}
+            </p>
+          )}
+        </div>
         {alert === undefined ? null : <p role="alert">{alert}</p>}
         <button type="submit" disabled={busy}>
           Create account
