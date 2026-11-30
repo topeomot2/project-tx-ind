@@ -1,87 +1,89 @@
-// On spec/ branches: every new requirement's unit or property test fails,
-// for an acceptable reason, before implementation. Run: pnpm check:red
+// Every todo that this branch turned into a real unit or property test has
+// a red proof (red/<topic>.json, written by pnpm red:record), and the proof
+// holds: re-run at the recorded commit, before the code, each new test
+// fails for an acceptable reason. Run: pnpm check:red
 // Integration and E2E tests are not run here (they need services and apps).
-// RED is judged at the locking commit, so a spec branch that implementation
-// was merged into (a stacked branch) stays checkable.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import { workKind } from "../locks.ts";
+// Writes reports/red-check.json, and a table to the CI job summary.
 import {
-  type Commit,
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import {
   type FileChange,
   filesToRestore,
-  lockingCommit,
+  parseProof,
+  proofPath,
   redProblems,
-  redTestFiles,
-  type TestResult,
+  unprovenIds,
 } from "../red.ts";
-import { idsFromTestSource } from "../spec-ids.ts";
-import {
-  baseRef,
-  changedFiles,
-  git,
-  headBranch,
-  readText,
-  report,
-  root,
-} from "./shared.ts";
-
-interface VitestJson {
-  testResults: {
-    name: string;
-    message: string;
-    assertionResults: TestResult[];
-  }[];
-}
+import { proofEntries, proofTable, runTests, testsToProve } from "./red-run.ts";
+import { git, headBranch, readText, report, root } from "./shared.ts";
 
 interface Manifest {
-  locked: { hard: string[]; light: string[] };
+  locked: { hard: string[] };
 }
 
-const branch = headBranch();
-if (workKind(branch) !== "spec") {
-  console.log(`✓ Branch "${branch}" is not spec work; nothing to check`);
+const { files, ids, skipped } = testsToProve();
+console.log(
+  `- Skipped ${String(skipped)} contract and checks test IDs ` +
+    "(their tests are expected to pass; see CHK-13)",
+);
+if (ids.size === 0) {
+  console.log(
+    "✓ No todo was turned into a test on this branch; no proof needed",
+  );
   process.exit(0);
 }
 
-/** IDs in a test file now, minus the IDs it had on the base branch. */
-function newIdsIn(file: string): string[] {
-  let before: string[] = [];
-  try {
-    before = idsFromTestSource(git("show", `${baseRef()}:${file}`));
-  } catch {
-    // New file: every ID is new.
-  }
-  return idsFromTestSource(readText(file)).filter((id) => !before.includes(id));
+const path = proofPath(headBranch());
+function fail(problem: string): never {
+  report("RED check failed", [problem], "");
+  process.exit(1);
 }
 
-/** The workspace package folder that holds a file. */
-function packageOf(file: string): string {
-  let dir = dirname(join(root, file));
-  while (!existsSync(join(dir, "package.json"))) {
-    dir = dirname(dir);
-  }
-  return dir;
-}
-
-/** Commits on this branch since it left the base branch, newest first. */
-function branchCommits(): Commit[] {
-  const out = git(
-    "log",
-    "--format=%x00%H",
-    "--name-only",
-    "--no-renames",
-    `${baseRef()}..HEAD`,
+if (!existsSync(join(root, path))) {
+  fail(
+    `${path} is missing. After turning the todos into tests and before ` +
+      "writing code, run pnpm red:record and commit the proof.",
   );
-  return out
-    .split("\0")
-    .filter((chunk) => chunk.trim() !== "")
-    .map((chunk) => {
-      const [sha = "", ...files] = chunk.trim().split("\n");
-      return { sha, files: files.filter((file) => file !== "") };
-    });
+}
+const proof = parseProof(JSON.parse(readText(path)));
+if (typeof proof === "string") {
+  fail(`${path}: ${proof}`);
+}
+
+try {
+  git("merge-base", "--is-ancestor", proof.commit, "HEAD");
+} catch {
+  fail(`${path}: commit ${proof.commit} is not on this branch`);
+}
+
+const unproven = unprovenIds(proof, ids);
+if (unproven.length > 0) {
+  fail(
+    `${path} does not cover ${unproven.join(", ")}. Record the proof ` +
+      "again after the last todo is filled, before any code.",
+  );
+}
+
+const testsChanged = git(
+  "diff",
+  "--name-only",
+  proof.commit,
+  "HEAD",
+  "--",
+  ...files,
+);
+if (testsChanged !== "") {
+  fail(
+    `tests changed after the red proof was recorded: ` +
+      `${testsChanged.split("\n").join(", ")}. Tests are locked once proved; ` +
+      "raise a change request.",
+  );
 }
 
 /** Files changed from one commit to another. */
@@ -90,21 +92,20 @@ function changesBetween(from: string, to: string): FileChange[] {
   return out === ""
     ? []
     : out.split("\n").map((line) => {
-        const [status = "", path = ""] = line.split("\t");
-        return { status, path };
+        const [status = "", changed = ""] = line.split("\t");
+        return { status, path: changed };
       });
 }
 
-function existsAt(commit: string, path: string): boolean {
+function existsAt(commit: string, file: string): boolean {
   try {
-    git("cat-file", "-e", `${commit}:${path}`);
+    git("cat-file", "-e", `${commit}:${file}`);
     return true;
   } catch {
     return false;
   }
 }
 
-/** Writes the given files into the working tree as they are at a commit. */
 function restoreFrom(commit: string, paths: readonly string[]): void {
   if (paths.length > 0) {
     git("restore", `--source=${commit}`, "--worktree", "--", ...paths);
@@ -112,95 +113,65 @@ function restoreFrom(commit: string, paths: readonly string[]): void {
 }
 
 function removeAll(paths: readonly string[]): void {
-  for (const path of paths) {
-    rmSync(join(root, path), { force: true });
+  for (const file of paths) {
+    rmSync(join(root, file), { force: true });
   }
 }
 
 const manifest = JSON.parse(readText("factory.json")) as Manifest;
-const locked = [...manifest.locked.hard, ...manifest.locked.light];
-const { judged: testFiles, skipped } = redTestFiles(changedFiles("AM"));
-
-const skippedIds = new Set(skipped.flatMap(newIdsIn));
-console.log(
-  `- Skipped ${String(skippedIds.size)} contract and checks test IDs ` +
-    "(their tests are expected to pass; see CHK-13)",
-);
-
 const head = git("rev-parse", "HEAD");
-const lock = lockingCommit(branchCommits());
-const plan =
-  lock === undefined || lock === head
-    ? { restore: [], remove: [] }
-    : filesToRestore({ changes: changesBetween(lock, head), locked });
+const plan = filesToRestore({
+  changes: changesBetween(proof.commit, head),
+  locked: [...manifest.locked.hard, "red/**"],
+});
 const touched = [...plan.restore, ...plan.remove];
 
-if (lock !== undefined && touched.length > 0) {
-  if (git("status", "--porcelain", "--", ...touched) !== "") {
-    console.error(
-      "✗ RED check needs to restore files that have uncommitted changes. " +
-        "Commit or stash them first.",
-    );
-    process.exit(1);
-  }
-  console.log(
-    `- Judging RED at locking commit ${lock.slice(0, 7)}: ` +
-      `restoring ${String(plan.restore.length)} files, ` +
-      `removing ${String(plan.remove.length)}`,
+if (
+  touched.length > 0 &&
+  git("status", "--porcelain", "--", ...touched) !== ""
+) {
+  fail(
+    "RED check needs to restore files that have uncommitted changes. " +
+      "Commit or stash them first.",
+  );
+}
+console.log(
+  `- Re-running RED at ${proof.commit.slice(0, 7)} (recorded ` +
+    `${proof.recordedAt}): restoring ${String(plan.restore.length)} files, ` +
+    `removing ${String(plan.remove.length)}`,
+);
+
+let run: ReturnType<typeof runTests>;
+try {
+  restoreFrom(proof.commit, plan.restore);
+  removeAll(plan.remove);
+  run = runTests(files);
+} finally {
+  // Put HEAD back exactly: files HEAD has are restored, the rest removed.
+  const atHead = touched.filter((file) => existsAt(head, file));
+  restoreFrom(head, atHead);
+  removeAll(touched.filter((file) => !atHead.includes(file)));
+}
+
+const entries = proofEntries(ids, run.results);
+mkdirSync(join(root, "reports"), { recursive: true });
+writeFileSync(
+  join(root, "reports/red-check.json"),
+  `${JSON.stringify({ proof: path, commit: proof.commit, rerun: entries }, null, 2)}\n`,
+);
+const summary = process.env["GITHUB_STEP_SUMMARY"];
+if (summary !== undefined && summary !== "") {
+  appendFileSync(
+    summary,
+    `### Red proof: ${path} at ${proof.commit.slice(0, 7)}\n\n` +
+      `Re-run in CI, before the code:\n\n${proofTable(entries)}`,
   );
 }
 
-const newIds = new Set(testFiles.flatMap(newIdsIn));
-const byPackage = Map.groupBy(testFiles, packageOf);
-const results: TestResult[] = [];
-const suiteErrors: string[] = [];
-const outDir = mkdtempSync(join(tmpdir(), "red-"));
-
-try {
-  if (lock !== undefined) {
-    restoreFrom(lock, plan.restore);
-    removeAll(plan.remove);
-  }
-  for (const [packageDir, files] of byPackage) {
-    const outputFile = join(
-      outDir,
-      `${String(results.length)}-${String(suiteErrors.length)}.json`,
-    );
-    try {
-      execFileSync(
-        "pnpm",
-        [
-          "exec",
-          "vitest",
-          "run",
-          "--reporter=json",
-          `--outputFile=${outputFile}`,
-          ...files.map((f) => relative(packageDir, join(root, f))),
-        ],
-        { cwd: packageDir, stdio: "ignore" },
-      );
-    } catch {
-      // Failing tests are expected here; the JSON report says how they failed.
-    }
-    const json = JSON.parse(readFileSync(outputFile, "utf8")) as VitestJson;
-    for (const suite of json.testResults) {
-      results.push(...suite.assertionResults);
-      if (suite.assertionResults.length === 0 && suite.message !== "") {
-        suiteErrors.push(
-          `${relative(root, suite.name)}: ${suite.message.split("\n")[0] ?? ""}`,
-        );
-      }
-    }
-  }
-} finally {
-  // Put HEAD back exactly: files HEAD has are restored, the rest removed.
-  const atHead = touched.filter((path) => existsAt(head, path));
-  restoreFrom(head, atHead);
-  removeAll(touched.filter((path) => !atHead.includes(path)));
-}
-
 report(
-  "RED check failed: new tests must fail with an assertion or NotImplemented",
-  [...suiteErrors, ...redProblems(newIds, results)],
-  `${String(newIds.size)} new requirement tests fail for the right reason`,
+  "RED check failed: re-run at the proof's commit, new tests must fail " +
+    "with an assertion or NotImplemented",
+  [...run.suiteErrors, ...redProblems(ids, run.results)],
+  `${String(ids.size)} new requirement tests failed for the right reason ` +
+    `before the code (proof ${path})`,
 );

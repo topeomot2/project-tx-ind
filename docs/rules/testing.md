@@ -27,8 +27,9 @@ inner loop.
   seam, with an adapter (an in-memory fake is best). Mock only what you do
   not own.
 - **Shared fakes** live in `src/testing/` of the app or package, e.g.
-  `apps/api/src/testing/fake-account-store.ts`. Spec and test work writes
-  them, and they are locked like tests. Never copy a fake into a second
+  `apps/api/src/testing/fake-account-store.ts`. Planning or
+  implementation writes them; like test files they are fill-only: lines
+  may be added, never changed once there. Never copy a fake into a second
   test file: move it there. Production code never imports from
   `src/testing/`.
 - **Contracts in assertions:** parse responses with the contract schema

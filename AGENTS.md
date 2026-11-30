@@ -13,7 +13,8 @@ specs/product/       what callers can observe -> E2E tests (locked, hard)
 specs/modules/       one module's interface -> unit + property tests (locked, light)
 packages/services/   starts compose.yaml services for tests (Testcontainers)
 tests/e2e/           Playwright tests (locked)
-apps/*/src/testing/  shared test fakes, e.g. in-memory adapters (locked, light)
+apps/*/src/testing/  shared test fakes, e.g. in-memory adapters (fill-only)
+red/                 red proofs: new tests failed before the code (red/<topic>.json)
 compose.yaml         services the apps need (Postgres)
 factory.json         manifest: apps, their services, locked paths
 docs/GLOSSARY.md     the words we use, and the ones we don't
@@ -37,7 +38,9 @@ pnpm test:e2e           # starts services and apps, runs E2E tests (needs Docker
 pnpm services:up        # Postgres for local dev (pnpm services:down to stop)
 pnpm check:spec-ids     # every approved requirement has a test, and back
 pnpm check:locks        # this branch only changes what its kind of work may
-pnpm check:red          # on spec/ branches: new tests fail for the right reason
+pnpm check:todos        # no todo is left, except on a draft spec PR
+pnpm red:record         # implementation: record that the new tests fail
+pnpm check:red          # the red proof holds: re-run before the code, tests fail
 pnpm test:mutation      # Stryker mutation testing (slow; nightly in CI)
 pnpm format             # Prettier
 pnpm dev                # run apps in watch mode
@@ -48,10 +51,14 @@ pnpm dev                # run apps in watch mode
 1. A **spec** says what must be true (`specs/`). A human approves it with
    its contracts. A new requirement in an approved spec stays `[draft]`
    until approved on its own (`specs/README.md`).
-2. **Tests** are written from the spec, each named with a requirement ID,
-   and locked. Skill: `write-specs`.
-3. **Implementation** makes them pass, in requirement ID order. Each
-   commit names the requirements it turns green. Skill: `implement`.
+2. **Planning** writes the interfaces (contracts and a stub that throws
+   `NotImplemented`) and one **todo** per requirement (`it.todo`, or
+   `test.fixme` in E2E), named with its ID. Nothing fails, so CI is
+   green. Skill: `write-specs`.
+3. **Implementation** turns every todo into a real test, commits, records
+   a **red proof** that the new tests fail (`pnpm red:record`), commits
+   it, then makes the tests pass in requirement ID order. Each commit
+   names the requirements it turns green. Skill: `implement`.
 4. **Review** checks the work and does any refactoring.
 
 Both sides follow `tdd-contracts`. For module and interface design, use
@@ -65,34 +72,49 @@ Both sides follow `tdd-contracts`. For module and interface design, use
 
 Every feature reaches `main` as a stack of two PRs:
 
-1. **Spec PR**, `spec/<topic>` into `main`, opened as a **draft**. Its new
-   tests fail on purpose, so `Check` stays red here; `Locks` must be green,
-   because it runs `pnpm check:red`.
+1. **Spec PR**, `spec/<topic>` into `main`, opened as a **draft**. It
+   holds specs, contracts, stubs and todos, and every check is green.
+   `pnpm check:todos` allows todos only while the PR is a draft.
 2. **Impl PR**, `impl/<topic>` (branched from `spec/<topic>`) into
-   `spec/<topic>`. All four checks must be green. Merge it into
-   `spec/<topic>`.
-3. The spec PR now holds specs, tests and code, and goes green. Mark it
-   ready and merge it into `main`. RED is still judged at the locking
-   commit, so the merged implementation does not break it.
+   `spec/<topic>`. It fills the todos, commits the red proof, then the
+   code. All four checks must be green: no todo may be left, and
+   `pnpm check:red` re-runs the new tests at the proof's commit to confirm
+   they failed before the code. Merge it into `spec/<topic>`.
+3. The spec PR now holds specs, tests, the red proof and code. Mark it
+   ready (CI runs again, and now no todo may be left) and merge it into
+   `main`.
+
+The red proof is also uploaded as the `red-proof` artifact of the
+`Locks` job, and shown in its job summary.
 
 Changes to the rules and checks alone (no new feature tests) are one
 `spec/<topic>` PR into `main`.
+
+No CI run is red on purpose. A red run always means something to fix.
 
 ## Locked paths
 
 Implementation work reads these but never edits them. The full list is
 `locked` in `factory.json`; in short:
 
-- specs, contracts and every test file
+- specs and contracts
+- contract and checks tests
 - the rules: `AGENTS.md`, `docs/`, `.agents/`
 - the checks and their settings: `.github/`, `packages/checks/`,
   `packages/config/`, root `package.json`, `pnpm-workspace.yaml`,
   `turbo.json`, and every `tsconfig.json`, `eslint.config.js`,
   `vitest*.config.ts`, `stryker.config.js`, `playwright.config.ts`
 
-CI enforces this on every pull request (`pnpm check:locks`), and
-`.github/CODEOWNERS` makes a human review these paths. If one is wrong,
-stop and raise a change request. See `docs/rules/tdd.md`.
+**Fill-only** paths (`fill` in `factory.json`): unit, property,
+integration and E2E test files, and shared fakes in `src/testing/`.
+Implementation turns todos into real tests and may add lines (tests,
+imports, helpers), but never changes or removes a line that was already
+there. Once the red proof is committed, the tests it covers are locked.
+
+CI enforces this on every pull request (`pnpm check:locks`,
+`pnpm check:red`), and `.github/CODEOWNERS` makes a human review these
+paths. If one is wrong, stop and raise a change request. See
+`docs/rules/tdd.md`.
 
 ## Approval
 
@@ -107,6 +129,7 @@ task thread). Required checks still apply.
 
 - `pnpm check`, `pnpm test:integration`, `pnpm test:e2e` and
   `pnpm check:spec-ids` pass, and `pnpm format:check` is clean.
-- Every requirement you worked on has a test with its ID.
+- Every requirement you worked on has a real test with its ID, no todo is
+  left (`pnpm check:todos`) and the red proof holds (`pnpm check:red`).
 - No new `any`, casts, `skip`/`only`, or lint suppressions without a reason.
 - Words match `docs/GLOSSARY.md`.

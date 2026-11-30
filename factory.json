@@ -31,7 +31,8 @@
     "hard": [
       "specs/product/**",
       "packages/contracts/**",
-      "tests/e2e/**",
+      "tests/e2e/*",
+      "tests/e2e/scripts/**",
       "AGENTS.md",
       "docs/**",
       ".agents/**",
@@ -49,12 +50,12 @@
       "**/stryker.config.js",
       "**/playwright.config.ts"
     ],
-    "light": [
-      "specs/modules/**",
-      "**/src/testing/**",
-      "**/*.test.ts",
-      "**/*.property.test.ts",
-      "**/*.integration.test.ts"
-    ]
-  }
+    "light": ["specs/modules/**"]
+  },
+  "fill": [
+    "**/src/testing/**",
+    "**/*.test.ts",
+    "**/*.test.js",
+    "tests/e2e/src/**"
+  ]
 }

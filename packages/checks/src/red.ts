@@ -92,18 +92,67 @@ export function redTestFiles(changedFiles: readonly string[]): {
   };
 }
 
-export interface Commit {
-  sha: string;
-  files: readonly string[];
+/** One proven test in a red proof: how it failed before the code existed. */
+export interface ProofEntry {
+  id: string;
+  title: string;
+  file: string;
+  reason: FailureKind;
+  /** First line of the failure message. */
+  message: string;
 }
 
 /**
- * The locking commit: the newest commit that changed a unit or property test
- * file. RED is judged as the branch was then, before any implementation was
- * merged into it. Commits come newest first.
+ * A red proof, committed by implementation at `red/<topic>.json` after it
+ * turned the todos into tests and before it wrote any code. `commit` is the
+ * commit whose tests failed.
  */
-export function lockingCommit(commits: readonly Commit[]): string | undefined {
-  return commits.find((commit) => commit.files.some(isUnitTestFile))?.sha;
+export interface RedProof {
+  commit: string;
+  recordedAt: string;
+  results: ProofEntry[];
+}
+
+/** Where a branch keeps its red proof: `impl/x` and `spec/x` share `x`. */
+export function proofPath(branch: string): string {
+  const topic = branch.replace(/^(?:impl|spec)\//, "").replaceAll("/", "-");
+  return `red/${topic}.json`;
+}
+
+/** Reads a red proof, or says what is wrong with it. */
+export function parseProof(json: unknown): RedProof | string {
+  if (typeof json !== "object" || json === null) {
+    return "not a JSON object";
+  }
+  const { commit, recordedAt, results } = json as Record<string, unknown>;
+  if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) {
+    return "commit is not a full commit SHA";
+  }
+  if (typeof recordedAt !== "string") {
+    return "recordedAt is missing";
+  }
+  if (!Array.isArray(results)) {
+    return "results is not a list";
+  }
+  const entries = results.filter(
+    (entry): entry is ProofEntry =>
+      typeof entry === "object" &&
+      entry !== null &&
+      typeof (entry as Record<string, unknown>)["id"] === "string",
+  );
+  if (entries.length !== results.length) {
+    return "every result needs an id";
+  }
+  return { commit, recordedAt, results: entries };
+}
+
+/** The requirement IDs that need a red proof but are not in the proof. */
+export function unprovenIds(
+  proof: RedProof,
+  toProve: Iterable<string>,
+): string[] {
+  const proven = new Set(proof.results.map((entry) => entry.id));
+  return [...new Set(toProve)].filter((id) => !proven.has(id)).sort();
 }
 
 export interface FileChange {
@@ -113,8 +162,8 @@ export interface FileChange {
 }
 
 /**
- * How to put the branch back to the locking commit for a RED run, given the
- * changes from the locking commit to HEAD. Locked paths stay as they are.
+ * How to put the branch back to the red proof's commit for a RED run, given
+ * the changes from that commit to HEAD. Locked paths stay as they are.
  * Files added since are removed; every other change is restored.
  */
 export function filesToRestore({

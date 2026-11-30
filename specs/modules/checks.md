@@ -29,14 +29,23 @@ Everything a caller must know to use this module. Tests use only this.
 | `compareIds`        | function | Approved IDs with no test; test IDs with no approved requirement |
 | `workKind`          | function | `spec/...` branches are spec work; all others implementation     |
 | `lockViolations`    | function | Changed files a kind of work may not touch                       |
+| `fillOnlyFiles`     | function | Changed files implementation may fill in but not rewrite         |
+| `fillProblems`      | function | Lines of a fill-only file that were changed or removed           |
 | `classifyFailure`   | function | Why a test failed: assertion, NotImplemented, or other           |
 | `redProblems`       | function | New requirement tests that do not fail for the right reason      |
-| `lockingCommit`     | function | The newest commit that changed a unit or property test           |
-| `filesToRestore`    | function | Unlocked files to put back as they were at the locking commit    |
+| `filesToRestore`    | function | Unlocked files to put back as they were at the proof's commit    |
 | `redTestFiles`      | function | Test files RED judges, and the ones it skips                     |
+| `proofPath`         | function | Where a branch keeps its red proof                               |
+| `parseProof`        | function | Reads a red proof, or says what is wrong with it                 |
+| `unprovenIds`       | function | IDs that need a red proof but are not in the proof               |
+| `testIds`           | function | IDs a test file names, split into real tests and todos           |
+| `todoTitles`        | function | Full titles of the todo tests in one test file                   |
+| `idsToProve`        | function | IDs a test file turned from todo (or nothing) into a real test   |
+| `todosAllowed`      | function | Todos may stay only on a draft spec PR                           |
 
 CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
-`pnpm check:red`.
+`pnpm check:todos`, `pnpm check:red`, and `pnpm red:record`, which writes
+the red proof that `pnpm check:red` checks.
 
 ### Error modes
 
@@ -49,7 +58,12 @@ CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
 - `BASE_REF`: branch the PR merges into. Default `origin/main`.
 - `GITHUB_HEAD_REF`: branch being checked (set by GitHub on pull
   requests). Default: the current git branch.
-- Locked paths come from `factory.json` (`locked.hard` + `locked.light`).
+- `PR_DRAFT`: `true` when the pull request is a draft (set by CI).
+  Default: not a draft.
+- Locked paths come from `factory.json` (`locked.hard` + `locked.light`),
+  fill-only paths from `factory.json` (`fill`).
+- A red proof is `red/<topic>.json`: the commit whose new tests failed,
+  when it was recorded, and how each test failed.
 
 ## Examples
 
@@ -110,19 +124,14 @@ CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
   assertion
 - **Expected:** no problems
 
-### CHK-11: Finds the locking commit
+### ~~CHK-11: Finds the locking commit~~
 
-- **Input:** commits newest first: `c4` changes a source file, `c3` an
-  integration test, `c2` a property test, `c1` a unit test; and a second
-  case where no commit changes a test
-- **Expected:** `c2`; then no locking commit
-- **Why:** `pnpm check:red` judges the branch as it was at the locking
-  commit, so a spec branch that implementation was merged into (a stacked
-  branch) stays checkable.
+Retired: RED is now judged at the commit a red proof names (CHK-23 to
+CHK-25), not at the newest commit that changed a test.
 
-### CHK-12: Puts unlocked files back as they were at the locking commit
+### CHK-12: Puts unlocked files back as they were at the proof's commit
 
-- **Input:** changes since the locking commit: a source file modified, one
+- **Input:** changes since the red proof's commit: a source file modified, one
   added, one deleted, a test modified and a module spec modified; locked
   `**/*.test.ts`, `specs/modules/**`
 - **Expected:** restore the modified and the deleted source files; remove
@@ -166,6 +175,75 @@ CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
 - **Why:** fast-check 4 keeps the error as `cause`, which the test report
   leaves out. The shared Vitest setup turns `includeErrorInReport` on;
   this hint says what to check when that setup is missing.
+
+### CHK-17: Splits the IDs a test file names into real tests and todos
+
+- **Input:** `it("SHOP-1: ...")`, `it.todo("SHOP-2: ...")`,
+  `test.fixme("SHOP-3: ...", () => {})`, `it.each(...)("SHOP-4: ...")`
+  and `it.todo("SHOP-4: ...")`, `test.todo("SHOP-5: ...")`, and a plain
+  string `"SHOP-6: ..."`
+- **Expected:** real `SHOP-1`, `SHOP-4`; todo `SHOP-2`, `SHOP-3`, `SHOP-5`
+- **Why:** planning writes a todo for each requirement, so its CI stays
+  green. An ID with both a real test and a todo counts as real.
+
+### CHK-18: Reads the full titles of todo tests
+
+- **Input:** a real test, `it.todo("SHOP-2: adds an item")`, and a
+  `test.fixme` whose title is on its own line
+- **Expected:** `SHOP-2: adds an item`, then the `test.fixme` title
+
+### CHK-19: The IDs to prove are the ones that became real tests
+
+- **Input:** before: real `SHOP-1`, todos `SHOP-2`, `SHOP-3`; after: real
+  `SHOP-1`, `SHOP-2`, todo `SHOP-3`; and the same "after" as a new file
+- **Expected:** `SHOP-2`; then `SHOP-1`, `SHOP-2`
+
+### CHK-20: Todos may stay only on a draft spec PR
+
+- **Input:** spec and impl work, each as a draft and not
+- **Expected:** allowed only for spec work that is a draft
+- **Why:** a draft spec PR holds planning that implementation has not
+  filled yet. Marking it ready, or any implementation PR, must leave no
+  todo, so no requirement is skipped quietly.
+
+### CHK-21: Test files and fakes are fill-only, unless hard locked
+
+- **Input:** changed: a source file, a unit test, a shared fake, a
+  contract test, an E2E test and a Playwright config; fill
+  `**/*.test.ts`, `**/src/testing/**`, `tests/e2e/src/**`; hard
+  `packages/contracts/**`, `tests/e2e/*`
+- **Expected:** the unit test, the shared fake and the E2E test
+
+### CHK-22: A fill-only file may only gain lines and lose todos
+
+- **Input:** a test file with a real test, a todo over three lines and a
+  `test.fixme`; after: both todos are real tests, an import changed and
+  one was added. Then: a line of a real test changed and a test removed;
+  then the file deleted.
+- **Expected:** no problems; then one problem for each of the two lines;
+  then `deleted`
+- **Why:** implementation now writes the tests, but only where planning
+  left a todo. It may not weaken or remove a test that was already there.
+
+### CHK-23: Each topic keeps its red proof in one place
+
+- **Input:** `impl/orders`, `spec/orders`, `claude/fix-x`
+- **Expected:** `red/orders.json`, `red/orders.json`,
+  `red/claude-fix-x.json`
+- **Why:** the impl branch writes the proof, and the spec branch it merges
+  into is checked against the same file.
+
+### CHK-24: Reads a red proof
+
+- **Input:** a proof with a full commit SHA, `recordedAt` and one result;
+  then a list, a short commit, no results, a result with no `id`
+- **Expected:** the same proof; then a problem for each
+
+### CHK-25: Lists the requirements a proof does not cover
+
+- **Input:** a proof for `ORD-1`, `ORD-2`, `ORD-2`; IDs to prove `ORD-3`,
+  `ORD-1`, `ORD-2`, `ORD-0`
+- **Expected:** `ORD-0`, `ORD-3`
 
 ## Invariants
 
