@@ -14,7 +14,12 @@ services:
       # picks a free host port and parallel runs never clash.
       - "${POSTGRES_PORTS:-5432:5432}"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      # -h 127.0.0.1 checks over TCP. On a fresh volume the image first runs
+      # a temporary server for initdb that listens only on the Unix socket,
+      # then restarts it. Without -h, pg_isready says "ready" during that
+      # temporary server, and tests connect just as it shuts down
+      # (ECONNRESET, or DB-1 seeing an unreachable database).
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d app"]
       interval: 2s
       timeout: 5s
       retries: 15
