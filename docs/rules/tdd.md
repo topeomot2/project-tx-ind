@@ -66,7 +66,7 @@ what makes a good test.
 | Tests do not change once proved            | `pnpm check:red`                                     |
 | No requirement is left as a todo           | `pnpm check:todos` (allowed only on draft spec PRs)  |
 | Only approved requirements get tests       | `pnpm check:spec-ids` (`[draft]` IDs do not count)   |
-| Implementation does not touch locked paths | `pnpm check:locks` + `.github/CODEOWNERS`            |
+| Implementation does not touch locked paths | `pnpm check:locks`                                   |
 | Implementation only fills in test files    | `pnpm check:locks` (`fill` in `factory.json`)        |
 | No `.only` or `.skip`                      | ESLint, in `pnpm check`                              |
 | Types are clean                            | `tsc --noEmit`, in `pnpm check`                      |

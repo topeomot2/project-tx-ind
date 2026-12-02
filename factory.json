@@ -1,5 +1,9 @@
 {
   "approvers": ["topeomot2"],
+  "agents": {
+    "builder": "tp-tx-builder[bot]",
+    "reviewer": "tp-tx-reviewer[bot]"
+  },
   "apps": [
     {
       "name": "api",
