@@ -268,7 +268,7 @@ feedback, not guarantees. Here's what each layer actually does.
 | Git hooks ([`lefthook.yml`](lefthook.yml))                     | Re-check the rules on every commit and push                                                                              | Local. `--no-verify` skips them (the agent hooks refuse that flag, but a person can still use it) |
 | CI ([`ci.yml`](.github/workflows/ci.yml))                      | Runs every check and test on GitHub for every PR                                                                         | Reports pass or fail. Something else has to stop a red PR from merging                            |
 | `main: checks` ruleset on GitHub                               | No direct pushes, force pushes or deletion. Merges need four green checks: Check, Locks, Integration tests and E2E tests | Nobody can bypass it, admins included                                                             |
-| `main: review` ruleset on GitHub                               | Merges need a PR with one approval                                                                                       | Repository admins can bypass it, for now                                                          |
+| `main: review` ruleset on GitHub                               | Merges need a PR, and my review when it changes the rules or checks (code owners)                                        | Repository admins can bypass it, for now                                                          |
 | My review                                                      | Approving specs, reviewing spec PRs, merging                                                                             | Only as good as my attention                                                                      |
 
 Putting that together:
@@ -287,8 +287,8 @@ Putting that together:
   but it can't tell me apart from an agent using my credentials.
 - **Up to me:** whether a spec is right, and reviewing changes to locked
   paths on spec branches (spec work is allowed to change them;
-  [`CODEOWNERS`](.github/CODEOWNERS) lists them, but the ruleset doesn't
-  require code owner review). Also merging. Since agent PRs show me as
+  [`CODEOWNERS`](.github/CODEOWNERS) lists the rules and checks, and the
+  ruleset requires my review for those). Also merging. Since agent PRs show me as
   author, and GitHub won't let an author approve their own PR, I merge as
   an admin, which bypasses only the review rule. A red PR still can't
   merge.

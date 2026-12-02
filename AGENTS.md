@@ -128,8 +128,8 @@ imports, helpers), but never changes or removes a line that was already
 there. Once the red proof is committed, the tests it covers are locked.
 
 CI enforces this on every pull request (`pnpm check:locks`,
-`pnpm check:red`), and `.github/CODEOWNERS` makes a human review these
-paths. If one is wrong, stop and raise a change request. See
+`pnpm check:red`). On spec branches, `.github/CODEOWNERS` makes the owner
+review changes to the rules and checks. If one is wrong, stop and raise a change request. See
 `docs/rules/tdd.md`.
 
 ## Hooks
@@ -165,15 +165,27 @@ owner's `approved` label (`factory.json` "approvers"). Everything after
 that (tests, code, review and merging) belongs to agents, gated by the
 checks. Agents never approve their own work.
 
-**For now, during development**, the owner also approves and merges each
-PR. PRs that agents open can show the owner as author, and GitHub does
-not let an author approve their own PR, so the `main: review` ruleset
-(one approval) lets repository admins bypass it. The owner merges as admin after approving in
-writing (in the PR or the task thread). The `main: checks` ruleset (the four
-required checks, no force push, no deletion) has no bypass, so nobody,
-admins included, can merge a PR until every check is green. This bypass is
-temporary. It goes once agents have their own GitHub identity and own the
-merge.
+**Agent identities.** Agents act on GitHub through two GitHub Apps, never
+through the owner's account (`factory.json` "agents"):
+
+- `tx-builder` pushes branches, opens PRs and sets labels. It has no
+  permission to change workflows or repository settings.
+- `tx-reviewer` reviews PRs and reports the `Agent review` check.
+
+Because the owner is no longer the author of agent PRs, the owner can
+review them like anyone else's.
+
+**Rulesets.** `main: checks` (the four required checks, no force push, no
+deletion) has no bypass, so nobody, admins included, can merge a PR until
+every check is green. `main: review` asks for no general approval, but
+requires the code owner's review of any change to the paths in
+`.github/CODEOWNERS` (the rules and the checks), and a fresh review after
+any push that follows it.
+
+**For now, during development**, the owner still merges each PR, and
+repository admins can bypass `main: review`. Automation is added in phases
+(planning on the `approved` label, then tests, code and review, then the
+merge). The bypass goes in the last phase, when agents own the merge.
 
 ## Done means
 
