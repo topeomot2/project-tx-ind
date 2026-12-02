@@ -4,7 +4,7 @@
 #
 # Specs and contracts are approved on their spec issue (the `approved`
 # label), and tests are guarded by the locks, the red proof and review, so
-# they are not listed here. Agents open PRs as the tx-builder app, which is
+# they are not listed here. Agents open PRs as the tp-tx-builder app, which is
 # why the owner can review them (factory.json "agents").
 
 # The rules

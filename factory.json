@@ -1,8 +1,8 @@
 {
   "approvers": ["topeomot2"],
   "agents": {
-    "builder": "tx-builder[bot]",
-    "reviewer": "tx-reviewer[bot]"
+    "builder": "tp-tx-builder[bot]",
+    "reviewer": "tp-tx-reviewer[bot]"
   },
   "apps": [
     {

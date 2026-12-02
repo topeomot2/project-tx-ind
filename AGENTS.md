@@ -168,9 +168,9 @@ checks. Agents never approve their own work.
 **Agent identities.** Agents act on GitHub through two GitHub Apps, never
 through the owner's account (`factory.json` "agents"):
 
-- `tx-builder` pushes branches, opens PRs and sets labels. It has no
+- `tp-tx-builder` pushes branches, opens PRs and sets labels. It has no
   permission to change workflows or repository settings.
-- `tx-reviewer` reviews PRs and reports the `Agent review` check.
+- `tp-tx-reviewer` reviews PRs and reports the `Agent review` check.
 
 Because the owner is no longer the author of agent PRs, the owner can
 review them like anyone else's.
