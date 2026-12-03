@@ -208,6 +208,37 @@ describe("hooks", () => {
     ]);
   });
 
+  it("CHK-57: the tests stage of done runs typecheck and lint instead of check", () => {
+    const scripts = (stage?: "tests") =>
+      doneSteps("impl/orders", stage).map(({ script }) => script);
+
+    expect(scripts("tests")).toEqual([
+      "typecheck",
+      "lint",
+      "format:check",
+      "check:spec-ids",
+      "check:todos",
+      "check:locks",
+      "check:red",
+    ]);
+    expect(scripts()).toEqual([
+      "check",
+      "format:check",
+      "check:spec-ids",
+      "check:todos",
+      "check:locks",
+      "check:red",
+    ]);
+  });
+
+  it.each([
+    ["FACTORY_STAGE=tests git push", 1],
+    ["export FACTORY_STAGE=tests", 1],
+    ["git push", 0],
+  ] as const)("CHK-58: %s has %i problem(s)", (command, count) => {
+    expect(commandProblems(command)).toHaveLength(count);
+  });
+
   it.each([
     ["no events", [], false],
     ["labeled by the owner", [["labeled", "owner"]], true],

@@ -1,0 +1,209 @@
+name: Review
+
+# Phase 3 of the factory: when CI is green on an impl/* PR from the
+# builder app, GPT-6.2 Sol reviews it through the OpenAI Codex action,
+# following the review skill, and the tp-tx-reviewer app posts the review
+# and the `Agent review` check. On a fail it adds `changes-requested`,
+# which reruns the implementer (build.yml); after 3 reworks it adds
+# `needs-human` instead. The reviewer may add `owner-review`, never remove
+# it. The model reads a checkout of the PR with no GitHub token; the skill,
+# the output schema and this script come from main.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  MAX_REWORKS: 3
+
+jobs:
+  review:
+    name: Agent review
+    if: >-
+      vars.FACTORY_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'impl/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: review-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: true
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check out main (skill, schema, factory.json)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: factory
+          persist-credentials: false
+      - id: reviewer
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.TP_TX_REVIEWER_APP_ID }}
+          private-key: ${{ secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
+      - id: pr
+        name: Find the impl PR
+        env:
+          GH_TOKEN: ${{ steps.reviewer.outputs.token }}
+        run: |
+          set -euo pipefail
+          builder="$(jq -r .agents.builder factory/factory.json)"
+          json="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0] // empty')"
+          skip() { echo "Skipped: $1"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ -n "$json" ] || skip "no open PR for $BRANCH"
+          [ "$(jq -r .head.sha <<< "$json")" = "$SHA" ] || skip "CI ran on an older commit"
+          [ "$(jq -r .user.login <<< "$json")" = "$builder" ] || skip "not the builder's PR"
+          base="$(jq -r .base.ref <<< "$json")"
+          [ "$base" = "spec/${BRANCH#impl/}" ] || skip "not into its spec branch"
+          if jq -e '.labels | map(.name) | index("needs-human")' <<< "$json" > /dev/null; then
+            skip "needs a human"
+          fi
+          pr="$(jq -r .number <<< "$json")"
+          spec_pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${base}" --jq '.[0].number // empty')"
+          issue="$(jq -r '.body // ""' <<< "$json" | grep -oiE 'part of:? +#[0-9]+' | grep -oE '[0-9]+' | head -n 1 || true)"
+          {
+            echo "run=true"
+            echo "number=$pr"
+            echo "base=$base"
+            echo "spec_pr=$spec_pr"
+            echo "issue=$issue"
+          } >> "$GITHUB_OUTPUT"
+      - id: check
+        if: steps.pr.outputs.run == 'true'
+        name: Start the Agent review check
+        env:
+          GH_TOKEN: ${{ steps.reviewer.outputs.token }}
+        run: |
+          id="$(gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name="Agent review" -f head_sha="$SHA" \
+            -f status=in_progress -f details_url="$RUN_URL" --jq .id)"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Check out the PR (read-only, no credentials)
+        if: steps.pr.outputs.run == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Write the prompt and the diff
+        if: steps.pr.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ steps.reviewer.outputs.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          BASE: ${{ steps.pr.outputs.base }}
+          ISSUE: ${{ steps.pr.outputs.issue }}
+        run: |
+          set -euo pipefail
+          mkdir -p pr/review
+          git -C pr diff --no-color "origin/$BASE...HEAD" > pr/review/diff.patch
+          git -C pr diff --name-only "origin/$BASE...HEAD" > pr/review/files.txt
+          reviewer="$(jq -r .agents.reviewer factory/factory.json)"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" \
+            --jq "[.[] | select(.user.login == \"$reviewer\")] | last | .body // \"\"" > pr/review/last-review.md
+          specs="$(grep -rlE "^issue: ${ISSUE:-none}\$" pr/specs | sed 's#^pr/##' | tr '\n' ' ' || true)"
+          {
+            # The skill without its front matter.
+            awk 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { f = 0; next } !f' factory/.agents/skills/review/SKILL.md
+            echo
+            echo "## This PR"
+            echo
+            echo "- Repository checkout: the current directory, at the PR's head commit"
+            echo "- PR #$PR, \`$BRANCH\` into \`$BASE\`, spec issue #${ISSUE:-unknown}"
+            echo "- The diff: \`review/diff.patch\`; the files it changes: \`review/files.txt\`"
+            echo "- Specs that name the spec issue: ${specs:-none found, read the specs the diff's tests name}"
+            echo "- The red proof: \`red/${BRANCH#impl/}.json\`"
+            if [ -s pr/review/last-review.md ]; then
+              echo "- Your previous review of an earlier version: \`review/last-review.md\`. Check each of its blockers again."
+            fi
+            echo
+            echo "Reply with the JSON object only."
+          } > "$RUNNER_TEMP/prompt.md"
+          cp factory/.agents/skills/review/output.schema.json "$RUNNER_TEMP/review.schema.json"
+      - name: GPT-6.2 Sol reviews
+        if: steps.pr.outputs.run == 'true'
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-6.2-sol
+          working-directory: pr
+          sandbox: read-only
+          prompt-file: ${{ runner.temp }}/prompt.md
+          output-schema-file: ${{ runner.temp }}/review.schema.json
+          output-file: ${{ runner.temp }}/review.json
+          allow-bot-users: tp-tx-builder[bot]
+      - name: Post the review and the check
+        if: steps.pr.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ steps.reviewer.outputs.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          SPEC_PR: ${{ steps.pr.outputs.spec_pr }}
+          CHECK: ${{ steps.check.outputs.id }}
+        run: |
+          set -euo pipefail
+          review="$RUNNER_TEMP/review.json"
+          jq -e '.verdict == "pass" or .verdict == "fail"' "$review" > /dev/null
+          verdict="$(jq -r .verdict "$review")"
+          # A pass with a blocker, or a requirement that is not ok, is a fail.
+          if jq -e '([.findings[] | select(.severity == "blocker")] | length > 0) or ([.requirements[] | select(.status != "ok")] | length > 0)' "$review" > /dev/null; then
+            verdict=fail
+          fi
+          jq -r --arg verdict "$verdict" '
+            "**Agent review: \($verdict)** (GPT-6.2 Sol)\n\n\(.summary)\n\n" +
+            "| Requirement | Status | Note |\n| --- | --- | --- |\n" +
+            ([.requirements[] | "| \(.id) | \(.status) | \(.note | gsub("\\|"; "\\|") | gsub("\n"; " ")) |"] | join("\n")) +
+            "\n\n" +
+            (if (.findings | length) == 0 then "No findings."
+             else "### Findings\n\n" + ([.findings[] | "- **\(.severity)** `\(.path)\(if .line > 0 then ":\(.line)" else "" end)`: \(.body)"] | join("\n")) end) +
+            (if .ownerReview.needed then "\n\n**Owner review asked:** \(.ownerReview.reason)" else "" end)
+          ' "$review" > "$RUNNER_TEMP/body.md"
+          printf '\n\n_Run: %s_\n' "$RUN_URL" >> "$RUNNER_TEMP/body.md"
+
+          event=COMMENT
+          [ "$verdict" = "fail" ] && event=REQUEST_CHANGES
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" -f commit_id="$SHA" -f event="$event" \
+            -F body=@"$RUNNER_TEMP/body.md" --silent
+
+          conclusion=success
+          [ "$verdict" = "fail" ] && conclusion=failure
+          jq -n --rawfile summary "$RUNNER_TEMP/body.md" --arg conclusion "$conclusion" --arg title "Agent review: $verdict" \
+            '{status: "completed", conclusion: $conclusion, output: {title: $title, summary: ($summary | .[0:65000])}}' \
+            | gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$CHECK" --input - --silent
+
+          if jq -e '.ownerReview.needed' "$review" > /dev/null; then
+            for n in $PR $SPEC_PR; do
+              gh api "repos/$GITHUB_REPOSITORY/issues/$n/labels" -f "labels[]=owner-review" --silent
+            done
+          fi
+
+          if [ "$verdict" = "fail" ]; then
+            reviewer="$(jq -r .agents.reviewer factory/factory.json)"
+            fails="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" \
+              --jq "[.[] | select(.user.login == \"$reviewer\" and .state == \"CHANGES_REQUESTED\")] | length")"
+            if [ "$fails" -le "$MAX_REWORKS" ]; then
+              echo "Failed review $fails of $MAX_REWORKS reworks: the implementer runs again"
+              gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=changes-requested" --silent
+            else
+              gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=needs-human" --silent
+              gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --silent \
+                -f body="The review still fails after $MAX_REWORKS reworks, so this needs a human. Read the latest review above. Remove \`needs-human\` and add \`factory:build\` to let the implementer try again."
+            fi
+          fi
+      - name: The review did not finish
+        if: failure() && steps.check.outputs.id != ''
+        env:
+          GH_TOKEN: ${{ steps.reviewer.outputs.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          CHECK: ${{ steps.check.outputs.id }}
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$CHECK" --silent \
+            -f status=completed -f conclusion=failure \
+            -f "output[title]=The review did not finish" \
+            -f "output[summary]=See the run: $RUN_URL. Re-run the Review workflow once the cause is fixed."
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=needs-human" --silent

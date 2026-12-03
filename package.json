@@ -21,6 +21,8 @@
     "check:todos": "node packages/checks/src/cli/todos.ts",
     "check:closes": "node packages/checks/src/cli/closes.ts",
     "check:spec-matches-issue": "node packages/checks/src/cli/spec-match.ts",
+    "check:owner-review": "node packages/checks/src/cli/owner-review.ts",
+    "mutation:targets": "node packages/checks/src/cli/mutation-targets.ts",
     "spec:approved": "node packages/checks/src/cli/spec-approved.ts",
     "spec:record": "node packages/checks/src/cli/spec-record.ts",
     "red:record": "node packages/checks/src/cli/red-record.ts",

@@ -21,7 +21,7 @@ lefthook.yml         git hooks: the rules below, checked on commit and push
 .claude/settings.json Claude Code hooks: the same rules, on every edit
 docs/GLOSSARY.md     the words we use, and the ones we don't
 docs/rules/          typescript.md, tdd.md, testing.md, automation.md
-.agents/skills/      write-specs, implement, tdd-contracts, codebase-design
+.agents/skills/      write-specs, implement, review, tdd-contracts, codebase-design
 LICENSES/            notices for adapted third-party text
 ```
 
@@ -44,6 +44,8 @@ pnpm check:todos        # no todo is left, except on a draft spec PR
 pnpm spec:approved <n>  # the owner approved spec issue <n> (needs gh)
 pnpm check:closes --body-file <f>  # a spec PR closes its spec issues
 pnpm check:spec-matches-issue  # a spec PR says what its issue approved (needs gh)
+pnpm check:owner-review # which ownerReview rules (factory.json) this branch matches
+pnpm mutation:targets   # the changed files Stryker mutates on this branch
 pnpm spec:record <n>    # the approval record for spec issue <n> (needs gh)
 pnpm red:record         # implementation: record that the new tests fail
 pnpm check:red          # the red proof holds: re-run before the code, tests fail
@@ -75,7 +77,8 @@ pnpm dev                # run apps in watch mode
    a **red proof** that the new tests fail (`pnpm red:record`), commits
    it, then makes the tests pass in requirement ID order. Each commit
    names the requirements it turns green. Skill: `implement`.
-5. **Review** checks the work and does any refactoring.
+5. **Review** checks the work against the spec and does any refactoring.
+   Skill: `review`.
 
 Both sides follow `tdd-contracts`. For module and interface design, use
 `codebase-design`. The short version is `docs/rules/tdd.md`.
@@ -173,6 +176,8 @@ through the owner's account (`factory.json` "agents"):
 - `tp-tx-builder` pushes branches, opens PRs and sets labels. It has no
   permission to change workflows or repository settings.
 - `tp-tx-reviewer` reviews PRs and reports the `Agent review` check.
+
+What runs on its own, and how to stop it, is in `docs/rules/automation.md`.
 
 Because the owner is no longer the author of agent PRs, the owner can
 review them like anyone else's.

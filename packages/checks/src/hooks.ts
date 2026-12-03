@@ -324,6 +324,11 @@ export function commandProblems(command: string): string[] {
   if (/\b(?:LEFTHOOK=0|LEFTHOOK_EXCLUDE=)/.test(command)) {
     problems.push("LEFTHOOK=0 and LEFTHOOK_EXCLUDE skip the git hooks");
   }
+  if (/\bFACTORY_STAGE=/.test(command)) {
+    problems.push(
+      "FACTORY_STAGE is set by the build workflow, not by a command",
+    );
+  }
   if (has("gh", "pr", "merge")) {
     problems.push("only the owner merges a pull request");
   }
@@ -481,17 +486,32 @@ export interface DoneStep {
   env: Record<string, string>;
 }
 
+/** Which part of the work an agent is doing: all of it, or only the tests. */
+export type DoneStage = "all" | "tests";
+
 /**
  * The checks that must pass before work is done (`AGENTS.md`, "Done
  * means"), as CI would run them on this branch's pull request. A spec
  * branch's PR is a draft until its implementation merges, so its todos
  * are allowed; integration and E2E tests are left to CI (they need
- * Docker).
+ * Docker). In the `tests` stage (the tester agent, which stops once the
+ * red proof is committed) the unit tests fail on purpose, so typecheck
+ * and lint run instead of `check`; every other step stays.
  */
-export function doneSteps(branch: string): DoneStep[] {
+export function doneSteps(
+  branch: string,
+  stage: DoneStage = "all",
+): DoneStep[] {
   const kind = workKind(branch);
+  const first: DoneStep[] =
+    stage === "tests"
+      ? [
+          { script: "typecheck", env: {} },
+          { script: "lint", env: {} },
+        ]
+      : [{ script: "check", env: {} }];
   const steps: DoneStep[] = [
-    { script: "check", env: {} },
+    ...first,
     { script: "format:check", env: {} },
     { script: "check:spec-ids", env: {} },
     { script: "check:todos", env: { PR_DRAFT: String(kind === "spec") } },
