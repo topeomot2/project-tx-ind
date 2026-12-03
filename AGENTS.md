@@ -20,7 +20,7 @@ factory.json         manifest: apps, their services, locked paths
 lefthook.yml         git hooks: the rules below, checked on commit and push
 .claude/settings.json Claude Code hooks: the same rules, on every edit
 docs/GLOSSARY.md     the words we use, and the ones we don't
-docs/rules/          typescript.md, tdd.md, testing.md
+docs/rules/          typescript.md, tdd.md, testing.md, automation.md
 .agents/skills/      write-specs, implement, tdd-contracts, codebase-design
 LICENSES/            notices for adapted third-party text
 ```
@@ -43,6 +43,8 @@ pnpm check:locks        # this branch only changes what its kind of work may
 pnpm check:todos        # no todo is left, except on a draft spec PR
 pnpm spec:approved <n>  # the owner approved spec issue <n> (needs gh)
 pnpm check:closes --body-file <f>  # a spec PR closes its spec issues
+pnpm check:spec-matches-issue  # a spec PR says what its issue approved (needs gh)
+pnpm spec:record <n>    # the approval record for spec issue <n> (needs gh)
 pnpm red:record         # implementation: record that the new tests fail
 pnpm check:red          # the red proof holds: re-run before the code, tests fail
 pnpm test:mutation      # Stryker mutation testing (slow; nightly in CI)

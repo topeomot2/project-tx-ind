@@ -1,6 +1,7 @@
 ---
 id: CHK
 status: approved
+issue: 23
 contracts: []
 ---
 
@@ -20,42 +21,49 @@ Everything a caller must know to use this module. Tests use only this.
 
 ### Exports
 
-| Export              | Kind     | Summary                                                          |
-| ------------------- | -------- | ---------------------------------------------------------------- |
-| `idsFromSpec`       | function | Status, live requirement IDs and `[draft]` IDs of one spec       |
-| `approvedIds`       | function | IDs of one spec that tests may be written for                    |
-| `idsFromTestSource` | function | IDs that test names start with in one test file                  |
-| `idFromTitle`       | function | The ID a test title starts with                                  |
-| `compareIds`        | function | Approved IDs with no test; test IDs with no approved requirement |
-| `workKind`          | function | `spec/...` branches are spec work; all others implementation     |
-| `lockViolations`    | function | Changed files a kind of work may not touch                       |
-| `fillOnlyFiles`     | function | Changed files implementation may fill in but not rewrite         |
-| `fillProblems`      | function | Lines of a fill-only file that were changed or removed           |
-| `classifyFailure`   | function | Why a test failed: assertion, NotImplemented, or other           |
-| `redProblems`       | function | New requirement tests that do not fail for the right reason      |
-| `filesToRestore`    | function | Unlocked files to put back as they were at the proof's commit    |
-| `redTestFiles`      | function | Test files RED judges, and the ones it skips                     |
-| `proofPath`         | function | Where a branch keeps its red proof                               |
-| `parseProof`        | function | Reads a red proof, or says what is wrong with it                 |
-| `unprovenIds`       | function | IDs that need a red proof but are not in the proof               |
-| `testIds`           | function | IDs a test file names, split into real tests and todos           |
-| `todoTitles`        | function | Full titles of the todo tests in one test file                   |
-| `idsToProve`        | function | IDs a test file turned from todo (or nothing) into a real test   |
-| `todosAllowed`      | function | Todos may stay only on a draft spec PR                           |
-| `baseFor`           | function | The branch a branch's work is compared with                      |
-| `editProblems`      | function | Why a change to one file breaks the rules for a branch           |
-| `approvalProblems`  | function | Whether a spec change approves it, which only the owner does     |
-| `shellWriteTargets` | function | Files a shell command writes, moves or removes                   |
-| `commandProblems`   | function | Commands that skip the hooks or approve for the owner            |
-| `prProblems`        | function | Whether a pull request has the shape "Branches" asks for         |
-| `commitProblems`    | function | Whether a commit keeps the red proof's order                     |
-| `messageProblems`   | function | Whether a commit message names the requirements it turns green   |
-| `doneSteps`         | function | The checks "done means" runs on a branch                         |
-| `issueApproval`     | function | Whether an approver gave a spec issue the `approved` label       |
-| `specIssue`         | function | The spec issue a spec's front matter names (`issue: 12`)         |
-| `closedIssues`      | function | Issues a PR description closes ("Closes #12")                    |
-| `issuesToClose`     | function | Spec issues that changed specs newly name                        |
-| `closesProblems`    | function | Spec issues a PR description does not close                      |
+| Export                    | Kind     | Summary                                                                    |
+| ------------------------- | -------- | -------------------------------------------------------------------------- |
+| `idsFromSpec`             | function | Status, live requirement IDs and `[draft]` IDs of one spec                 |
+| `approvedIds`             | function | IDs of one spec that tests may be written for                              |
+| `idsFromTestSource`       | function | IDs that test names start with in one test file                            |
+| `idFromTitle`             | function | The ID a test title starts with                                            |
+| `compareIds`              | function | Approved IDs with no test; test IDs with no approved requirement           |
+| `workKind`                | function | `spec/...` branches are spec work; all others implementation               |
+| `lockViolations`          | function | Changed files a kind of work may not touch                                 |
+| `fillOnlyFiles`           | function | Changed files implementation may fill in but not rewrite                   |
+| `fillProblems`            | function | Lines of a fill-only file that were changed or removed                     |
+| `classifyFailure`         | function | Why a test failed: assertion, NotImplemented, or other                     |
+| `redProblems`             | function | New requirement tests that do not fail for the right reason                |
+| `filesToRestore`          | function | Unlocked files to put back as they were at the proof's commit              |
+| `redTestFiles`            | function | Test files RED judges, and the ones it skips                               |
+| `proofPath`               | function | Where a branch keeps its red proof                                         |
+| `parseProof`              | function | Reads a red proof, or says what is wrong with it                           |
+| `unprovenIds`             | function | IDs that need a red proof but are not in the proof                         |
+| `testIds`                 | function | IDs a test file names, split into real tests and todos                     |
+| `todoTitles`              | function | Full titles of the todo tests in one test file                             |
+| `idsToProve`              | function | IDs a test file turned from todo (or nothing) into a real test             |
+| `todosAllowed`            | function | Todos may stay only on a draft spec PR                                     |
+| `baseFor`                 | function | The branch a branch's work is compared with                                |
+| `editProblems`            | function | Why a change to one file breaks the rules for a branch                     |
+| `approvalProblems`        | function | Whether a spec change approves it, which only the owner does               |
+| `shellWriteTargets`       | function | Files a shell command writes, moves or removes                             |
+| `commandProblems`         | function | Commands that skip the hooks or approve for the owner                      |
+| `prProblems`              | function | Whether a pull request has the shape "Branches" asks for                   |
+| `commitProblems`          | function | Whether a commit keeps the red proof's order                               |
+| `messageProblems`         | function | Whether a commit message names the requirements it turns green             |
+| `doneSteps`               | function | The checks "done means" runs on a branch                                   |
+| `issueApproval`           | function | Whether an approver gave a spec issue the `approved` label                 |
+| `specIssue`               | function | The spec issue a spec's front matter names (`issue: 12`)                   |
+| `closedIssues`            | function | Issues a PR description closes ("Closes #12")                              |
+| `issuesToClose`           | function | Spec issues that changed specs newly name                                  |
+| `closesProblems`          | function | Spec issues a PR description does not close                                |
+| `issueSections`           | function | The Spec and Contracts sections of a spec issue's body                     |
+| `requirementTexts`        | function | Each requirement ID in a spec, with its text normalised                    |
+| `specMatchProblems`       | function | Requirements a spec PR adds or changes that differ from its approved issue |
+| `contractMatchProblems`   | function | Contract code in the issue that the PR's contract files do not contain     |
+| `recordedBodyHash`        | function | The issue body hash recorded when the owner approved it                    |
+| `bodyHash`                | function | The hash the approval workflow records for an issue body                   |
+| `approvalCurrentProblems` | function | Whether the issue still says what was approved                             |
 
 CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
 `pnpm check:todos`, `pnpm check:red`, and `pnpm red:record`, which writes
@@ -69,7 +77,13 @@ Hooks, which check the same rules before work reaches CI:
 is approved (it reads the issue's events with the GitHub CLI).
 `pnpm check:closes` checks that a PR into main says "Closes #<n>" for
 each spec issue its specs newly name (CI passes the description as
-`PR_BODY`; locally use `--body-file <file>`). `lefthook.yml` runs them as git hooks; `.claude/settings.json`
+`PR_BODY`; locally use `--body-file <file>`). `pnpm check:spec-matches-issue`
+checks that a spec PR says what the owner approved: for each spec issue
+its changed specs name, it reads the issue body and comments with the
+GitHub CLI and reports every problem from CHK-44 to CHK-47; on other
+branches it reports nothing. `pnpm spec:record <issue>` prints the
+approval record that `.github/workflows/approval.yml` posts as the
+builder app. `lefthook.yml` runs them as git hooks; `.claude/settings.json`
 runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
 
 ### Error modes
@@ -86,6 +100,8 @@ runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
 - `PR_DRAFT`: `true` when the pull request is a draft (set by CI).
   Default: not a draft.
 - Approvers come from `factory.json` (`approvers`).
+- The builder app, whose comments carry approval records, comes from
+  `factory.json` (`agents.builder`).
 - Locked paths come from `factory.json` (`locked.hard` + `locked.light`),
   fill-only paths from `factory.json` (`fill`).
 - A red proof is `red/<topic>.json`: the commit whose new tests failed,
@@ -409,9 +425,49 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
 - **Why:** the spec PR is the last to merge into main, so its closing
   lines close the spec issue when the work is done.
 
+### CHK-42: Reads the Spec and Contracts sections of a spec issue
+
+- **Input:** a body with `## Files`, `## Spec`, `## Contracts` and `## Open questions` sections, with `###` headings inside Spec; a body with no Contracts section
+- **Expected:** the text under `## Spec` (including its `###` headings) and under `## Contracts`, each up to the next `##` heading; the Contracts text is empty for the second body
+
+### CHK-43: Reads each requirement and its text from a spec
+
+- **Input:** spec text with `### SHOP-1: Adds an item [draft]`, its bullets, then `### SHOP-2: Removes an item` and a paragraph with extra spaces and line breaks, then `## Invariants`
+- **Expected:** `SHOP-1` and `SHOP-2`, each with its heading title and body; the `[draft]` marker removed; runs of whitespace collapsed to one space; text ends at the next `###` or `##` heading
+
+### CHK-44: A spec PR's new or changed requirements match its approved issue
+
+- **Input:** issue requirements `SHOP-1`, `SHOP-2`, `SHOP-4`; requirements the PR adds or changes: `SHOP-1` with the same text, `SHOP-2` with different text, `SHOP-3`
+- **Expected:** three problems: `SHOP-2` differs from the issue, `SHOP-3` is not in the issue, `SHOP-4` is in the issue but not in the PR
+- **Why:** the owner approves the words on the issue, so the spec in the repo must say the same thing.
+
+### CHK-45: Contracts in the issue appear in the PR's contract files
+
+- **Input:** a Contracts section with two code blocks, and changed `packages/contracts` files that contain the first (with different indentation) but not the second; a Contracts section saying `None.` with a changed contract file; `None.` with no changed contract file
+- **Expected:** one problem (the second block); one problem (a contract changed that the issue did not approve); no problems
+
+### CHK-46: Reads the issue body hash recorded at approval
+
+- **Input:** comments: one by `tp-tx-builder[bot]` with `approved-body: sha256:aaa…`, a later one by `someone` with `approved-body: sha256:bbb…`, a later one by `tp-tx-builder[bot]` with `approved-body: sha256:ccc…`; and comments with no record
+- **Expected:** `ccc…`; nothing for the second set
+- **Why:** only the builder app writes the record (`factory.json` "agents"), and only the approval workflow on `main` holds its key.
+
+### CHK-47: The approval holds only while the issue body is unchanged
+
+- **Input:** a body whose sha256 equals the recorded hash; a body edited after the record; no record
+- **Expected:** no problems; one problem saying the issue changed after approval and the owner must remove and add the `approved` label again; one problem saying no approval was recorded
+- **Why:** an edit after the label would otherwise let a spec drift from what the owner approved.
+
 ## Invariants
 
 - None yet.
+
+## Safeguards
+
+- Only `approval.yml` on `main` posts the record: this depends on GitHub
+  settings (CODEOWNERS on `.github/`, and the builder app having no
+  Workflows permission), which a unit test cannot check. Review checks it
+  by hand.
 
 ## Open questions
 

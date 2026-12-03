@@ -5,7 +5,7 @@ import { type Approval, issueApproval, type LabelEvent } from "../hooks.ts";
 import { git, readText } from "./shared.ts";
 
 /** owner/name: GITHUB_REPOSITORY, or else the origin remote. */
-function repository(): string {
+export function repository(): string {
   const fromEnv = process.env["GITHUB_REPOSITORY"];
   if (fromEnv !== undefined && fromEnv !== "") {
     return fromEnv;
