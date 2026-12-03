@@ -432,7 +432,7 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
 
 ### CHK-43: Reads each requirement and its text from a spec
 
-- **Input:** spec text with `### SHOP-1: Adds an item`, its bullets, then `### SHOP-2: Removes an item` and a paragraph with extra spaces and line breaks, then `## Invariants`
+- **Input:** spec text with `### SHOP-1: Adds an item [draft]`, its bullets, then `### SHOP-2: Removes an item` and a paragraph with extra spaces and line breaks, then `## Invariants`
 - **Expected:** `SHOP-1` and `SHOP-2`, each with its heading title and body; the `[draft]` marker removed; runs of whitespace collapsed to one space; text ends at the next `###` or `##` heading
 
 ### CHK-44: A spec PR's new or changed requirements match its approved issue
