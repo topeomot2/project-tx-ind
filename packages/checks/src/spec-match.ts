@@ -37,8 +37,8 @@ function normalise(text: string): string {
 
 /**
  * Each requirement in a spec (`### SHOP-1: title`), with its title and
- * body up to the next `###` or `##` heading. The `[draft]` mark is
- * dropped and whitespace collapsed, so wrapping never counts as a change.
+ * body up to the next `###` or `##` heading. The `[draft]` mark at the
+ * end of the heading is dropped and whitespace collapsed, so wrapping never counts as a change.
  */
 export function requirementTexts(spec: string): Map<string, string> {
   const requirements = new Map<string, string>();
@@ -46,7 +46,7 @@ export function requirementTexts(spec: string): Map<string, string> {
   let lines: string[] = [];
   const close = () => {
     if (id !== undefined) {
-      requirements.set(id, normalise(lines.join("\n").replace("[draft]", "")));
+      requirements.set(id, normalise(lines.join("\n")));
     }
   };
   for (const line of spec.split(/\r?\n/)) {
@@ -54,7 +54,7 @@ export function requirementTexts(spec: string): Map<string, string> {
       close();
       const match = /^###\s+(?:~~)?([A-Z][A-Z0-9]*-\d+):\s*(.*)$/.exec(line);
       id = match?.[1];
-      lines = [match?.[2] ?? ""];
+      lines = [(match?.[2] ?? "").replace(/\s*\[draft\]\s*$/, "")];
     } else {
       lines.push(line);
     }

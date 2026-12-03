@@ -54,6 +54,10 @@ describe("the spec PR matches its approved issue", () => {
       "The item   is gone",
       "from the    cart.",
       "",
+      "### SHOP-3: Names the [draft] mark",
+      "",
+      "The body may say [draft] too.",
+      "",
       "## Invariants",
       "",
       "Not part of SHOP-2.",
@@ -66,6 +70,7 @@ describe("the spec PR matches its approved issue", () => {
           "Adds an item - **Input:** an item - **Expected:** it is in the cart",
         ],
         ["SHOP-2", "Removes an item The item is gone from the cart."],
+        ["SHOP-3", "Names the [draft] mark The body may say [draft] too."],
       ]),
     );
   });
