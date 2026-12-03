@@ -80,6 +80,22 @@ paths, and their pull requests need a human review.
    `pnpm check:todos` fails once it is marked ready with todos left
    (`AGENTS.md`, "Branches").
 
+## Running in CI
+
+When `.github/workflows/approval.yml` runs you, the owner has already
+approved the spec issue, and nobody is there to answer questions.
+
+- Start at step 3: run `pnpm spec:approved <issue>`, then take the spec
+  and contracts from the issue exactly as written. Copy each requirement's
+  words; `pnpm check:spec-matches-issue` fails the PR if they differ.
+- If the issue still has open questions, or something it needs is
+  missing, do not guess: comment on the issue saying what is missing, add
+  the `needs-human` label, and stop without opening a PR.
+- Use `spec/<topic>`, named from the issue title. Open the draft spec PR
+  with `gh api`, its description from `.github/pull_request_template.md`
+  with `Closes #<n>`, then add the `factory:planned` label to the issue.
+- Never add or remove the `approved` label, and never merge.
+
 ## Ask, don't guess
 
 If the request is ambiguous, contradictory or missing something, stop.
