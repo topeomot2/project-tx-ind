@@ -96,18 +96,6 @@ export function LogInPage({
           {resent ? <span role="status"> We sent a new link.</span> : null}
         </p>
       ) : null}
-      <p>
-        New here?{" "}
-        <a
-          href="/register"
-          onClick={(event) => {
-            event.preventDefault();
-            navigate("/register");
-          }}
-        >
-          Create an account
-        </a>
-      </p>
     </section>
   );
 }
