@@ -122,7 +122,7 @@ jobs:
             echo "- Repository checkout: the current directory, at the PR's head commit"
             echo "- PR #$PR, \`$BRANCH\` into \`$BASE\`, spec issue #${ISSUE:-unknown}"
             echo "- The diff: \`review/diff.patch\`; the files it changes: \`review/files.txt\`"
-            echo "- Specs that name the spec issue: ${specs:-none found, read the specs the diff's tests name}"
+            echo "- Specs that name the spec issue: ${specs:-none found, read the specs named by the tests in the diff}"
             echo "- The red proof: \`red/${BRANCH#impl/}.json\`"
             if [ -s pr/review/last-review.md ]; then
               echo "- Your previous review of an earlier version: \`review/last-review.md\`. Check each of its blockers again."
