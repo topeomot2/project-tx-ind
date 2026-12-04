@@ -1,7 +1,7 @@
 ---
 id: WAPP
 status: approved
-issue: 35
+issue: 41
 contracts: []
 ---
 
@@ -12,13 +12,17 @@ Where it lives: `apps/web`
 ## Purpose
 
 The React app that shows the pages in `specs/product/web.md` and
-`specs/product/about-me.md`. Vite builds
+`specs/product/about-me.md`, in the light or dark theme of
+`specs/product/theme.md`. Vite builds
 it into static files that any static host can serve. It calls the api at
 `VITE_API_URL`, which may be another origin (`specs/product/web-access.md`). The pages
 are checked by the E2E tests for that spec; the logic behind them lives in
-three small modules with their own specs: `web-client.md` (talks to the
-api), `web-session.md` (keeps the session) and `web-forms.md` (checks the
-forms).
+four small modules with their own specs: `web-client.md` (talks to the
+api), `web-session.md` (keeps the session), `web-forms.md` (checks the
+forms) and `web-theme.md` (keeps the theme choice). Every page is shown
+under a `<header>` holding the select "Theme" (`specs/product/theme.md`);
+`src/main.tsx` applies the kept theme before the first render and listens
+for `prefers-color-scheme` changes.
 
 ## Interface
 
