@@ -103,6 +103,11 @@ each in the light and the dark theme.
   one-frame flash.
 - Focus outlines stay visible in both themes: browsers draw focus rings
   differently and no fast test checks them; review checks by hand.
+- No text, border or background is faded with CSS `opacity`: THEME-6
+  measures computed colours, and browsers apply opacity to a whole
+  element and its children as one layer, which computed colours cannot
+  show. Review checks by hand that the CSS sets no `opacity` below `1`.
+  Decided by Temitope on 2026-12-04, reviewing #45.
 
 ## Open questions
 
