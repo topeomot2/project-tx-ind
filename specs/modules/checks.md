@@ -59,6 +59,8 @@ Everything a caller must know to use this module. Tests use only this.
 | `closesProblems`          | function | Spec issues a PR description does not close                                |
 | `issueSections`           | function | The Spec and Contracts sections of a spec issue's body                     |
 | `requirementTexts`        | function | Each requirement ID in a spec, with its text normalised                    |
+| `specIssueProblems`       | function | Problems with a spec issue's shape that would fail planning                |
+| `specLintComment`         | function | The comment the spec lint workflow posts on a spec issue                   |
 | `specMatchProblems`       | function | Requirements a spec PR adds or changes that differ from its approved issue |
 | `contractMatchProblems`   | function | Contract code in the issue that the PR's contract files do not contain     |
 | `recordedBodyHash`        | function | The issue body hash recorded when the owner approved it                    |
@@ -89,7 +91,12 @@ each spec issue its specs newly name (CI passes the description as
 checks that a spec PR says what the owner approved: for each spec issue
 its changed specs name, it reads the issue body and comments with the
 GitHub CLI and reports every problem from CHK-44 to CHK-47; on other
-branches it reports nothing. `pnpm spec:record <issue>` prints the
+branches it reports nothing. `pnpm spec:lint <issue>` (or `--body-file <file>` for a draft)
+reports every problem from CHK-59 to CHK-64 with a spec issue's shape;
+`--comment` prints the comment from CHK-65 instead.
+`.github/workflows/spec-lint.yml` posts it when a spec issue is opened,
+edited or labelled, and `approval.yml` stops before recording an approval
+while it fails. `pnpm spec:record <issue>` prints the
 approval record that `.github/workflows/approval.yml` posts as the
 builder app. `lefthook.yml` runs them as git hooks; `.claude/settings.json`
 runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
@@ -447,13 +454,14 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
 
 ### CHK-42: Reads the Spec and Contracts sections of a spec issue
 
-- **Input:** a body with `## Files`, `## Spec`, `## Contracts` and `## Open questions` sections, with `###` headings inside Spec; a body with no Contracts section
-- **Expected:** the text under `## Spec` (including its `###` headings) and under `## Contracts`, each up to the next `##` heading; the Contracts text is empty for the second body
+- **Input:** a body with `## Files`, `## Spec`, `## Contracts` and `## Open questions` sections, with `###` headings inside Spec; a body with no Contracts section; a body whose Spec holds a copied spec with its own `# Title`, `## Requirements`, `## SHOP-1: ...` and `## Open questions` headings and a `## Contracts` line inside a code block
+- **Expected:** the text under `## Spec` (including its `###` headings) and under `## Contracts`; the Contracts text is empty for the second body; for the third, Spec keeps every copied heading and the code block, and Contracts is the text under the real `## Contracts`. Only the first `## Files`, `## Spec` and `## Contracts` and the last `## Open questions`, outside code, end a section.
+- **Why:** a spec copied into the issue keeps its `##` headings; they must not hide its requirements (issue #41).
 
 ### CHK-43: Reads each requirement and its text from a spec
 
-- **Input:** spec text with `### SHOP-1: Adds an item [draft]`, its bullets, then `### SHOP-2: Removes an item` and a paragraph with extra spaces and line breaks, then `## Invariants`
-- **Expected:** `SHOP-1` and `SHOP-2`, each with its heading title and body; the `[draft]` marker removed; runs of whitespace collapsed to one space; text ends at the next `###` or `##` heading
+- **Input:** spec text with `### SHOP-1: Adds an item [draft]`, its bullets, then `### SHOP-2: Removes an item` and a paragraph with extra spaces and line breaks, then `## Invariants`; spec text with `## SHOP-1: Adds`, a code block holding `# not a heading`, `#### SHOP-2: Removes`, then `# Title`
+- **Expected:** `SHOP-1` and `SHOP-2`, each with its heading title and body; the `[draft]` marker removed; runs of whitespace collapsed to one space; text ends at the next heading of any level outside code. Requirement headings may be `##`, `###` or `####`; the code block stays in SHOP-1's text.
 
 ### CHK-44: A spec PR's new or changed requirements match its approved issue
 
@@ -537,6 +545,44 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
 - **Expected:** one problem each for the first two; none for the third
 - **Why:** an agent could otherwise skip the tests in its own pre-push hook.
 
+### CHK-59: A spec issue in the template's shape has no problems
+
+- **Input:** a body with `## Files`, `## Spec` holding `### SHOP-1: ...`, `## Contracts` saying `None.` and `## Open questions`; the same with a copied spec using `# Shop`, `## Requirements`, `## SHOP-1: ...` and `#### SHOP-2: ...`, and Contracts saying `None. Nothing changes.`
+- **Expected:** no problems for either
+
+### CHK-60: Each missing template section is a problem
+
+- **Input:** a body with only `## Spec` and `## Contracts`
+- **Expected:** two problems, naming `## Files` and `## Open questions`
+
+### CHK-61: A Spec section with no requirement heading is a problem
+
+- **Input:** a Spec section of prose only; a Spec section whose only `### SHOP-1: ...` is inside a code block
+- **Expected:** one problem each: the Spec section has no requirements
+- **Why:** planning would write a spec PR the issue approves nothing of, and `pnpm check:spec-matches-issue` would fail it.
+
+### CHK-62: A requirement written twice or not as a heading is a problem
+
+- **Input:** a Spec section with `### SHOP-1: Adds` twice, `**SHOP-2: Removes**`, `- **SHOP-3:** Counts`, `# SHOP-4: Empties`, and prose that mentions `SHOP-1`
+- **Expected:** four problems: `SHOP-1` is written twice, and `SHOP-2`, `SHOP-3` and `SHOP-4` look like requirements but are not read as one; the prose is fine
+
+### CHK-63: Contracts says None or holds code blocks
+
+- **Input:** a Contracts section with a code block; an empty one; one with only an HTML comment; one with prose and no code block
+- **Expected:** no problems; one problem (empty); one problem (empty); one problem (no code block)
+- **Why:** only code blocks are compared with the spec PR's contract files (CHK-45), so contract prose approves nothing.
+
+### CHK-64: A code block left open is a problem
+
+- **Input:** a body in the template's shape followed by a ` ``` ` line with no closing line
+- **Expected:** a problem saying the code block is never closed
+
+### CHK-65: The lint comment lists the problems, or says the issue is ready
+
+- **Input:** problems `one` and `two`; no problems
+- **Expected:** both start with the `<!-- spec-issue-lint -->` marker; the first lists `- one` and `- two` and says to remove and add `approved` again if it is there; the second says the issue is ready for the owner to approve
+- **Why:** the workflow edits its one marked comment instead of adding a new one on every edit.
+
 ## Invariants
 
 - None yet.
@@ -551,6 +597,10 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
   `main`, never from the PR's branch, and the reviewer model gets no
   GitHub token. A unit test cannot check workflow settings; review checks
   them by hand.
+- `spec-lint.yml` runs from `main` (issue events always do), reads the
+  issue body through the API rather than from the event into a shell
+  command, and only comments: it never adds or removes a label. A unit
+  test cannot check workflow settings; review checks them by hand.
 
 ## Open questions
 

@@ -40,6 +40,51 @@ describe("the spec PR matches its approved issue", () => {
     expect(
       issueSections("## Spec\n\n### SHOP-1: Adds\n\n## Open questions\n"),
     ).toEqual({ spec: "### SHOP-1: Adds", contracts: "" });
+
+    // A spec copied in with its own "##" headings, and "##" in code.
+    const copied = [
+      "## Spec",
+      "",
+      "# Shop",
+      "",
+      "## Requirements",
+      "",
+      "## SHOP-1: Adds an item",
+      "",
+      "```md",
+      "## Contracts",
+      "```",
+      "",
+      "## Open questions",
+      "",
+      "- None.",
+      "",
+      "## Contracts",
+      "",
+      "None.",
+      "",
+      "## Open questions",
+      "",
+      "- None.",
+    ].join("\n");
+    expect(issueSections(copied)).toEqual({
+      spec: [
+        "# Shop",
+        "",
+        "## Requirements",
+        "",
+        "## SHOP-1: Adds an item",
+        "",
+        "```md",
+        "## Contracts",
+        "```",
+        "",
+        "## Open questions",
+        "",
+        "- None.",
+      ].join("\n"),
+      contracts: "None.",
+    });
   });
 
   it("CHK-43: reads each requirement and its text from a spec", () => {
@@ -71,6 +116,27 @@ describe("the spec PR matches its approved issue", () => {
         ],
         ["SHOP-2", "Removes an item The item is gone from the cart."],
         ["SHOP-3", "Names the [draft] mark The body may say [draft] too."],
+      ]),
+    );
+
+    // Any heading level from ## to ####, and "#" lines in code stay inside.
+    const levels = [
+      "## SHOP-1: Adds",
+      "",
+      "```sh",
+      "# not a heading",
+      "```",
+      "#### SHOP-2: Removes",
+      "",
+      "Gone.",
+      "# Title",
+      "",
+      "Not part of SHOP-2.",
+    ].join("\n");
+    expect(requirementTexts(levels)).toEqual(
+      new Map([
+        ["SHOP-1", "Adds ```sh # not a heading ```"],
+        ["SHOP-2", "Removes Gone."],
       ]),
     );
   });

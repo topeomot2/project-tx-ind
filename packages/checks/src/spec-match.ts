@@ -9,25 +9,97 @@ export interface IssueSections {
   contracts: string;
 }
 
+/** The `##` headings that divide a spec issue (`.github/ISSUE_TEMPLATE/spec.md`). */
+export const ISSUE_SECTIONS = ["Files", "Spec", "Contracts", "Open questions"];
+
+/** One line of text, and whether it is inside a fenced code block. */
+export interface Line {
+  line: string;
+  code: boolean;
+}
+
+/**
+ * Each line of `text` with whether it is inside a fenced code block (the
+ * fence lines themselves count as inside), so a `#` line in code is never
+ * taken for a heading; and whether a block is still open at the end.
+ */
+export function scanCode(text: string): { lines: Line[]; open: boolean } {
+  let fence: string | undefined;
+  const lines = text.split(/\r?\n/).map((line): Line => {
+    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence === undefined) {
+      fence = marker;
+      return { line, code: marker !== undefined };
+    }
+    if (
+      marker?.startsWith(fence.charAt(0)) === true &&
+      marker.length >= fence.length &&
+      line.trim() === marker
+    ) {
+      fence = undefined;
+    }
+    return { line, code: true };
+  });
+  return { lines, open: fence !== undefined };
+}
+
+/** The lines of `text`, each marked when inside a fenced code block. */
+export function linesOutsideCode(text: string): Line[] {
+  return scanCode(text).lines;
+}
+
+/**
+ * Where each of the issue's sections starts: the line index of its `##`
+ * heading, outside code. A spec copied into the Spec section may hold
+ * `##` headings of its own, even its own `## Open questions`, so only the
+ * first `## Files`, `## Spec` and `## Contracts` and the last
+ * `## Open questions` divide the issue.
+ */
+function sectionStarts(lines: readonly Line[]) {
+  const starts = new Map<string, number>();
+  lines.forEach(({ line, code }, index) => {
+    const name = code
+      ? undefined
+      : /^##\s+(.+?)\s*#*\s*$/.exec(line)?.[1]?.toLowerCase();
+    const section = ISSUE_SECTIONS.find((s) => s.toLowerCase() === name);
+    if (section === undefined) {
+      return;
+    }
+    if (section === "Open questions" || !starts.has(section)) {
+      starts.set(section, index);
+    }
+  });
+  return starts;
+}
+
+/** The issue's section headings that are missing. */
+export function missingSections(body: string): string[] {
+  const starts = sectionStarts(linesOutsideCode(body));
+  return ISSUE_SECTIONS.filter((section) => !starts.has(section));
+}
+
 /**
  * The text under the issue's `## Spec` and `## Contracts` headings, each
- * up to the next `##` heading (`###` headings stay inside). A missing
- * section is empty.
+ * up to the next heading that divides the issue (`sectionStarts`). Any
+ * other heading, at any level, stays inside. A missing section is empty.
  */
 export function issueSections(body: string): IssueSections {
-  const sections = new Map<string, string[]>();
-  let current: string[] | undefined;
-  for (const line of body.split(/\r?\n/)) {
-    const heading = /^##\s+(.+?)\s*$/.exec(line);
-    if (heading?.[1] !== undefined) {
-      current = [];
-      sections.set(heading[1].toLowerCase(), current);
-    } else {
-      current?.push(line);
+  const lines = linesOutsideCode(body);
+  const starts = sectionStarts(lines);
+  const boundaries = [...starts.values()].sort((a, b) => a - b);
+  const text = (name: string) => {
+    const start = starts.get(name);
+    if (start === undefined) {
+      return "";
     }
-  }
-  const text = (name: string) => (sections.get(name) ?? []).join("\n").trim();
-  return { spec: text("spec"), contracts: text("contracts") };
+    const end = boundaries.find((index) => index > start) ?? lines.length;
+    return lines
+      .slice(start + 1, end)
+      .map(({ line }) => line)
+      .join("\n")
+      .trim();
+  };
+  return { spec: text("Spec"), contracts: text("Contracts") };
 }
 
 /** Whitespace collapsed to one space, trimmed. */
@@ -35,10 +107,15 @@ function normalise(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+/** A requirement heading at any level from `##` to `####`. */
+export const REQUIREMENT_HEADING =
+  /^#{2,4}\s+(?:~~)?([A-Z][A-Z0-9]*-\d+):\s*(.*)$/;
+
 /**
- * Each requirement in a spec (`### SHOP-1: title`), with its title and
- * body up to the next `###` or `##` heading. The `[draft]` mark at the
- * end of the heading is dropped and whitespace collapsed, so wrapping never counts as a change.
+ * Each requirement in a spec (`### SHOP-1: title`; `##` and `####` work
+ * too), with its title and body up to the next heading of any level,
+ * outside code. The `[draft]` mark at the end of the heading is dropped
+ * and whitespace collapsed, so wrapping never counts as a change.
  */
 export function requirementTexts(spec: string): Map<string, string> {
   const requirements = new Map<string, string>();
@@ -49,10 +126,10 @@ export function requirementTexts(spec: string): Map<string, string> {
       requirements.set(id, normalise(lines.join("\n")));
     }
   };
-  for (const line of spec.split(/\r?\n/)) {
-    if (/^#{2,3}\s/.test(line)) {
+  for (const { line, code } of linesOutsideCode(spec)) {
+    if (!code && /^#{1,6}\s/.test(line)) {
       close();
-      const match = /^###\s+(?:~~)?([A-Z][A-Z0-9]*-\d+):\s*(.*)$/.exec(line);
+      const match = REQUIREMENT_HEADING.exec(line);
       id = match?.[1];
       lines = [(match?.[2] ?? "").replace(/\s*\[draft\]\s*$/, "")];
     } else {
