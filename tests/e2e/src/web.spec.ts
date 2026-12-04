@@ -100,6 +100,16 @@ test("WEB-3: the register form checks the fields before sending", async ({
   await expect(
     page.getByText("A password has 15 to 128 characters."),
   ).toBeVisible();
+  // Each message is tied to its own field, not just shown on the page.
+  await expect(page.getByLabel("Name")).toHaveAccessibleDescription(
+    "Enter a name of 1 to 100 characters.",
+  );
+  await expect(page.getByLabel("Email")).toHaveAccessibleDescription(
+    "Enter a valid email address.",
+  );
+  await expect(page.getByLabel("Password")).toHaveAccessibleDescription(
+    "A password has 15 to 128 characters.",
+  );
   await expect(page).toHaveURL(/\/register$/);
   expect(sent).toEqual([]);
 });
