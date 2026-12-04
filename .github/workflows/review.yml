@@ -8,10 +8,18 @@ name: Review
 # `needs-human` instead. The reviewer may add `owner-review`, never remove
 # it. The model reads a checkout of the PR with no GitHub token; the skill,
 # the output schema and this script come from main.
+#
+# Phase 4: `Agent review` is a required check on main, so PRs into main get
+# it too (job "Agent review (into main)", no model): a spec PR carries over
+# the passing review of the impl PR merged into it when the reviewed commit
+# has the same tree as its head, and a PR the owner opened or approved at
+# its head passes (pnpm review:main). Anything else gets no check and waits.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions:
   contents: read
@@ -213,3 +221,66 @@ jobs:
             -f "output[summary]=See the run: $RUN_URL. Re-run the Review workflow once the cause is fixed."
           # No needs-human here: that label makes a re-run skip the PR, and
           # a broken run is fixed by re-running it, not by the owner's review.
+
+  into-main:
+    name: Agent review (into main)
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       !startsWith(github.event.workflow_run.head_branch, 'impl/')) ||
+      (github.event_name == 'pull_request_review' &&
+       github.event.pull_request.base.ref == 'main' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: review-main-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+      cancel-in-progress: true
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check out main (the script and factory.json)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - id: reviewer
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.TP_TX_REVIEWER_APP_ID }}
+          private-key: ${{ secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
+          permission-checks: write
+          permission-pull-requests: read
+          permission-contents: read
+      - name: Post Agent review when it carries over or the owner reviewed
+        env:
+          GH_TOKEN: ${{ steps.reviewer.outputs.token }}
+        run: |
+          set -euo pipefail
+          # The PR that adds this job runs it before main has the script.
+          if [ ! -f packages/checks/src/cli/review-main.ts ]; then
+            echo "Skipped: main has no pnpm review:main yet"
+            exit 0
+          fi
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // empty')"
+          if [ -z "$pr" ]; then
+            echo "Skipped: no open PR from $BRANCH into main"
+            exit 0
+          fi
+          result="$(node packages/checks/src/cli/review-main.ts "$pr")"
+          if [ -z "$result" ]; then
+            echo "PR #$pr: no Agent review carries over and the owner has not reviewed it, so it waits." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          sha="$(jq -r .sha <<< "$result")"
+          jq -n --arg sha "$sha" --arg url "$RUN_URL" --arg summary "$(jq -r .summary <<< "$result")" \
+            '{name: "Agent review", head_sha: $sha, status: "completed", conclusion: "success", details_url: $url,
+              output: {title: "Agent review: pass", summary: $summary}}' \
+            | gh api "repos/$GITHUB_REPOSITORY/check-runs" --input - --silent
+          echo "PR #$pr at $sha: $(jq -r .summary <<< "$result")" | tee -a "$GITHUB_STEP_SUMMARY"

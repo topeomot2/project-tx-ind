@@ -71,34 +71,69 @@ To rerun by hand: remove `needs-human`, then add `factory:build` to the
 spec PR (tester and implementer, when no `impl/<topic>` exists yet) or to
 the impl PR (implementer only).
 
-## Owner review (shadow mode)
+## Owner review
 
 `.github/workflows/owner-review.yml` runs `pnpm check:owner-review` on
 every PR and review. It matches the PR against `ownerReview` in
 `factory.json`:
 
-| Rule           | Matches                                                                  |
-| -------------- | ------------------------------------------------------------------------ |
-| `database`     | `apps/*/migrations/**`, `*.sql`, or an added `create/alter/drop table`   |
-| `auth`         | password, accounts, verification and web session modules and their specs |
-| `secrets`      | `.env` files, keys, or an added line that looks like a private key/token |
-| `dependencies` | any `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.nvmrc`    |
-| `infra`        | `.github/`, `.claude/`, `compose.yaml`, Dockerfiles, `factory.json`, ... |
-| `data`         | seeds and backfills, or an added `delete from`, `truncate table`, `drop` |
-| `size`         | more than 40 files or 1,500 changed lines                                |
-| `label`        | an `owner-review` label on the PR or on the spec issue it names          |
+| Rule           | Matches                                                                   |
+| -------------- | ------------------------------------------------------------------------- |
+| `database`     | `apps/*/migrations/**`, `*.sql`, or an added `create/alter/drop table`    |
+| `auth`         | password, accounts, verification and web session modules and their specs  |
+| `secrets`      | `.env` files, keys, or an added line that looks like a private key/token  |
+| `dependencies` | any `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.nvmrc`     |
+| `infra`        | `.github/`, `.claude/`, `compose.yaml`, Dockerfiles, `factory.json`, ...  |
+| `rules`        | the other paths `CODEOWNERS` lists: `AGENTS.md`, `docs/`, the checks, ... |
+| `data`         | seeds and backfills, or an added `delete from`, `truncate table`, `drop`  |
+| `size`         | more than 40 files or 1,500 changed lines                                 |
+| `label`        | an `owner-review` label on the PR or on the spec issue it names           |
 
-When one matches, the workflow adds `owner-review` to the PR and keeps one
-comment listing what matched. It never fails because of a match and is
-not a required check: phase 4 makes it wait for the owner's approval.
-Change the rules in `factory.json`.
+When one matches, the workflow adds `owner-review` to the PR, keeps one
+comment listing what matched, and the `Owner review` check fails until an
+approver approves the PR's latest commit. A push after the approval needs
+a new one. A PR an approver opened passes, because only the owner merges
+it. Change the rules in `factory.json`.
 
-## Mutation score
+## Mutation floor
 
 `.github/workflows/mutation.yml` also runs on every PR, mutating only the
 changed files each package's `stryker.config.js` covers
-(`pnpm mutation:targets`). The scores are in the job summary. Report-only
-for now.
+(`pnpm mutation:targets`). Each package must kill at least
+`mutation.floor` in `factory.json` (70%) of the mutants that its unit and
+property tests cover on those files (`pnpm mutation:floor`). Mutants no
+unit test reaches (code only integration or E2E tests cover) are left out
+of the score, and shown in the job summary.
+
+## Merging
+
+`.github/workflows/merge.yml` merges the builder's PRs; no model runs in
+it. Each time a check finishes on an `impl/<topic>` or `spec/<topic>` PR,
+it runs `pnpm merge:decide` from `main`. When every check in
+`merge.checks` (`factory.json`) passed on the PR's head commit:
+
+1. **Impl PR:** merged into `spec/<topic>`. The workflow then marks the
+   spec PR ready, so CI runs again and no todo may be left.
+2. **Spec PR:** merged into `main`. GitHub closes the spec issue.
+
+The merge names the head commit the checks passed on. If anything was
+pushed after the review, GitHub refuses it and the workflow stops; the new
+commit's checks start a new run. It never merges a draft, a PR labelled
+`needs-human`, or a PR the builder did not open: the owner merges those by
+hand.
+
+A spec PR gets `Agent review` without a second model run: `review.yml`
+carries over the impl PR's passing review when the spec PR's head has the
+same tree as the reviewed commit (`pnpm review:main`). A PR into `main`
+that the owner opened, or approved at its head, gets it too. Any other PR
+into `main` gets no `Agent review` and waits.
+
+## Weekly digest
+
+`.github/workflows/digest.yml` runs every Monday at 07:00 UTC. It opens an
+issue (label `digest`) listing the PRs merged in the last 7 days that no
+approver approved or merged (`pnpm factory:digest`), for a quick look
+after the fact. No issue when there are none.
 
 ## Labels
 
@@ -111,13 +146,14 @@ for now.
 | `factory:build`     | the owner          | Start (or rerun) the tester or implementer by hand |
 | `changes-requested` | the reviewer       | The review failed; the implementer runs again      |
 | `owner-review`      | anyone, or a check | The owner should review this before it merges      |
+| `digest`            | the digest         | A weekly list of PRs merged without the owner      |
 | `needs-human`       | any agent          | An agent stopped and needs the owner; it says why  |
 
 ## Kill switch
 
 Set the repository variable `FACTORY_ENABLED` to `false` (Settings →
-Secrets and variables → Actions → Variables). Agent jobs stop at their
-first step. The approval record still runs, because the check depends on
+Secrets and variables → Actions → Variables). Agent and merge jobs stop at
+their first step, and nothing merges on its own. The approval record still runs, because the check depends on
 it.
 
 ## Smoke test

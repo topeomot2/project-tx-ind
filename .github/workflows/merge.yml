@@ -1,0 +1,136 @@
+name: Merge
+
+# Phase 4 of the factory: agents own the merge. No model runs here, only
+# shell, gh api and `pnpm merge:decide` from main. When a check workflow
+# finishes on a factory PR (the builder's impl/<topic> into spec/<topic>,
+# or spec/<topic> into main), this merges it if every check in
+# factory.json "merge.checks" passed on its head commit:
+#
+# - impl PR: merged into spec/<topic>, then the spec PR is marked ready,
+#   so CI runs again and no todo may be left;
+# - spec PR: merged into main, and GitHub closes its spec issue.
+#
+# The merge names the head commit the checks passed on. If anything was
+# pushed after the review, GitHub refuses (409) and this stops: the new
+# commit's own checks start a new run. It never retries a refused merge.
+# A draft PR, or one labelled needs-human, is never merged. The owner
+# merges every other PR by hand. FACTORY_ENABLED=false stops it.
+on:
+  # Check workflows that run on the PR itself. (A workflow_run-triggered
+  # workflow such as Review runs on main, so its branch says nothing.)
+  workflow_run:
+    workflows: [CI, Owner review, Mutation testing]
+    types: [completed]
+  # The reviewer app's Agent review check, set by review.yml.
+  check_run:
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    name: Merge
+    if: >-
+      vars.FACTORY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_run' &&
+       (github.event.workflow_run.event == 'pull_request' ||
+        github.event.workflow_run.event == 'pull_request_review') &&
+       (startsWith(github.event.workflow_run.head_branch, 'impl/') ||
+        startsWith(github.event.workflow_run.head_branch, 'spec/'))) ||
+      (vars.FACTORY_ENABLED == 'true' &&
+       github.event_name == 'check_run' &&
+       github.event.check_run.name == 'Agent review' &&
+       github.event.check_run.pull_requests[0] != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: merge-${{ github.event.workflow_run.head_branch || github.event.check_run.pull_requests[0].head.ref }}
+      cancel-in-progress: false
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch || github.event.check_run.pull_requests[0].head.ref }}
+    steps:
+      - name: Check out main (the decision script and factory.json)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - id: builder
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.TP_TX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.TP_TX_BUILDER_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - id: decide
+        name: Decide (pnpm merge:decide)
+        env:
+          GH_TOKEN: ${{ steps.builder.outputs.token }}
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // empty')"
+          if [ -z "$pr" ]; then
+            echo "Skipped: no open PR for $BRANCH"
+            echo "action=skip" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          decision="$(node packages/checks/src/cli/merge-decide.ts "$pr")"
+          echo "PR #$pr: $decision"
+          {
+            echo "pr=$pr"
+            echo "action=$(jq -r .action <<< "$decision")"
+            echo "sha=$(jq -r '.sha // empty' <<< "$decision")"
+            echo "kind=$(jq -r '.kind // empty' <<< "$decision")"
+            echo "base=$(jq -r '.base // empty' <<< "$decision")"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### PR #$pr"
+            echo
+            jq -r 'if .action == "merge" then "Merging \(.sha) into \(.base)."
+                   elif .action == "wait" then "Waiting:\n\n" + (.reasons | map("- " + .) | join("\n"))
+                   else "Skipped: \(.reason)" end' <<< "$decision"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - id: merge
+        name: Merge at the checked commit
+        if: steps.decide.outputs.action == 'merge'
+        env:
+          GH_TOKEN: ${{ steps.builder.outputs.token }}
+          PR: ${{ steps.decide.outputs.pr }}
+          SHA: ${{ steps.decide.outputs.sha }}
+        run: |
+          set -uo pipefail
+          out="$(gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" \
+            -f sha="$SHA" -f merge_method=merge 2>&1)"
+          status=$?
+          echo "$out"
+          if [ "$status" -ne 0 ]; then
+            if grep -qE 'HTTP 409|Head branch was modified' <<< "$out"; then
+              echo "::notice::PR #$PR moved past $SHA after its checks ran. Not merged; its new commit's checks start a new run."
+              echo "merged=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::GitHub refused to merge PR #$PR. See the output above."
+            exit 1
+          fi
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+      - name: Mark the spec PR ready
+        if: steps.merge.outputs.merged == 'true' && steps.decide.outputs.kind == 'impl'
+        env:
+          GH_TOKEN: ${{ steps.builder.outputs.token }}
+          BASE: ${{ steps.decide.outputs.base }}
+        run: |
+          set -euo pipefail
+          json="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BASE}" --jq '.[0] // empty')"
+          if [ -z "$json" ]; then
+            echo "::error::No open spec PR for $BASE"
+            exit 1
+          fi
+          if [ "$(jq -r .draft <<< "$json")" = "true" ]; then
+            # REST cannot mark a PR ready; GraphQL can.
+            gh api graphql -f id="$(jq -r .node_id <<< "$json")" \
+              -f query='mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { number isDraft } } }'
+          fi
+          echo "Spec PR #$(jq -r .number <<< "$json") is ready; CI runs again on it." >> "$GITHUB_STEP_SUMMARY"

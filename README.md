@@ -52,10 +52,14 @@ reliable software with AI coding agents. What it does today:
 - **Protection for specs and existing tests.** Implementation work can't
   change specs or contracts, and can only add lines to test files. CI
   fails a PR that does otherwise.
-- **Risky changes flagged for me.** Owner review matches each PR against
-  rules for databases, auth, secrets, dependencies, infrastructure, data
-  and size. It runs in shadow mode for now: it labels and comments, but
-  doesn't block.
+- **Risky changes wait for me.** Owner review matches each PR against
+  rules for databases, auth, secrets, dependencies, infrastructure, the
+  factory's own rules, data and size. A PR that matches waits for my
+  approval; everything else merges without me.
+- **Agents merge, a script decides.** Once every check is green, a merge
+  workflow with no model in it merges the impl PR into the spec branch,
+  then the spec PR into `main`. A weekly digest lists what merged without
+  me.
 - **The same rules in three places.** Agent hooks, git hooks and CI all
   run one shared implementation of the rules.
 
@@ -169,9 +173,10 @@ their own work.
 
 The goal is peace of mind. When I eventually go fully automatic, I want
 the structure itself, not my constant attention, to be what keeps the
-quality up. Today I still approve every spec and merge every PR. The point
-is that once the process is solid, those approvals become a quick look
-rather than a full review.
+quality up. Today I approve every spec, and a script merges the rest
+unless a rule says I should look first. The point is that once the
+process is solid, those approvals become a quick look rather than a full
+review.
 
 ### Rules live in code, not in prompts
 
@@ -191,7 +196,7 @@ flowchart LR
     C --> D["Implementer<br/>code, then<br/>the impl PR"]
     D --> E["Agent review<br/>(GPT-6.2 Sol)"]
     E -- "changes requested" --> D
-    E --> F["I merge impl into<br/>the spec branch,<br/>then the spec PR<br/>into main"]
+    E --> F["Merge workflow:<br/>impl into the spec<br/>branch, then the<br/>spec PR into main"]
 ```
 
 It starts with a **spec issue** on GitHub
@@ -236,10 +241,15 @@ the `tp-tx-builder` app, not as me.
    inputs. The `tp-tx-reviewer` app posts the review and an `Agent review`
    check. A failed review sends the findings back to the implementer.
    After three reworks, it hands over to me with a `needs-human` label.
-5. Finally, **I merge**. The impl PR goes into the spec branch, I mark the
-   spec PR ready (CI runs again, and now not a single todo may be left),
-   and I merge it into `main`. Because of the `Closes #<n>` line, GitHub
-   closes the spec issue at that moment.
+5. Finally, **a script merges**
+   ([`merge.yml`](.github/workflows/merge.yml)). When every required
+   check is green on the impl PR (CI, Agent review, Owner review and the
+   mutation floor), it merges it into the spec branch, marks the spec PR
+   ready (CI runs again, and now not a single todo may be left), and
+   merges that into `main`. Each merge names the commit the checks passed
+   on, so anything pushed after the review stops it. Because of the
+   `Closes #<n>` line, GitHub closes the spec issue at that moment. If
+   Owner review flagged the PR, it waits for my approval first.
 
 Whenever an agent stops before its stage is done, the workflow labels the
 PR `needs-human` and links the run. A repository variable,
@@ -272,14 +282,15 @@ something needs fixing.
   model from the one that wrote the code, so it doesn't share its blind
   spots. It reads a checkout with no GitHub token, and only the reviewer
   app can post its verdict.
-- **Owner review, in shadow mode.**
+- **Owner review.**
   [`owner-review.yml`](.github/workflows/owner-review.yml) matches every
   PR against the `ownerReview` rules in `factory.json`: migrations and
-  SQL, auth code, secrets, dependencies, infrastructure, destructive data
-  changes, and PRs over 40 files or 1,500 lines. A match adds an
-  `owner-review` label and a comment listing what matched, but doesn't
-  block the merge yet. I log each match and whether it was right, to
-  decide when to make it a required check.
+  SQL, auth code, secrets, dependencies, infrastructure, the factory's
+  own rules and checks, destructive data changes, and PRs over 40 files
+  or 1,500 lines. A match adds an `owner-review` label and a comment
+  listing what matched, and the check fails until I approve the PR's
+  latest commit. It ran in shadow mode through phase 3 so I could see
+  whether it flagged the right things before it blocked anything.
 - **Approval stays with me.** The agent hooks refuse to mark a spec
   approved, approve or merge a PR, skip hooks with `--no-verify`, or open
   a PR of the wrong shape, such as an impl PR aimed straight at `main`.
@@ -287,8 +298,9 @@ something needs fixing.
   backs this up and where it stops.
 - **Mutation testing.** Stryker runs nightly, and on each PR for the
   files it changes ([workflow](.github/workflows/mutation.yml)), to find
-  tests that pass but wouldn't notice if the code changed. For now it
-  reports a score rather than failing the build.
+  tests that pass but wouldn't notice if the code changed. On a PR, each
+  package must kill at least 70% of the mutants its unit and property
+  tests reach in the changed files, or the check fails.
 
 ### Hooks that work with any agent
 
@@ -321,44 +333,41 @@ Local hooks aren't a security boundary. They run on the same machine as
 the agent and are configured from files in the repo, so they give fast
 feedback, not guarantees. Here's what each layer actually does.
 
-| Layer                                                                   | What it does                                                                                                             | Its limits                                                                                        |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| Agent hooks ([`.claude/settings.json`](.claude/settings.json))          | Stop rule-breaking edits and commands before they happen                                                                 | Local, and only for agents that run them                                                          |
-| Git hooks ([`lefthook.yml`](lefthook.yml))                              | Re-check the rules on every commit and push                                                                              | Local. `--no-verify` skips them (the agent hooks refuse that flag, but a person can still use it) |
-| CI ([`ci.yml`](.github/workflows/ci.yml))                               | Runs every check and test on GitHub for every PR                                                                         | Reports pass or fail. Something else has to stop a red PR from merging                            |
-| Agent review ([`review.yml`](.github/workflows/review.yml))             | A second model checks the impl PR against the spec, and sends it back for rework                                         | Not a required check yet. It's a model's judgement, so I read its findings                        |
-| Owner review ([`owner-review.yml`](.github/workflows/owner-review.yml)) | Flags risky PRs for me with a label and a comment                                                                        | Shadow mode: it never blocks a merge yet                                                          |
-| `main: checks` ruleset on GitHub                                        | No direct pushes, force pushes or deletion. Merges need four green checks: Check, Locks, Integration tests and E2E tests | Nobody can bypass it, admins included                                                             |
-| `main: review` ruleset on GitHub                                        | Merges need a PR, and my review when it changes the rules or checks (code owners)                                        | Repository admins can bypass it, for now                                                          |
-| My review                                                               | Approving specs, reviewing spec PRs, merging                                                                             | Only as good as my attention                                                                      |
+| Layer                                                                   | What it does                                                                                                                                                                   | Its limits                                                                                        |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Agent hooks ([`.claude/settings.json`](.claude/settings.json))          | Stop rule-breaking edits and commands before they happen                                                                                                                       | Local, and only for agents that run them                                                          |
+| Git hooks ([`lefthook.yml`](lefthook.yml))                              | Re-check the rules on every commit and push                                                                                                                                    | Local. `--no-verify` skips them (the agent hooks refuse that flag, but a person can still use it) |
+| CI ([`ci.yml`](.github/workflows/ci.yml))                               | Runs every check and test on GitHub for every PR                                                                                                                               | Reports pass or fail. The rulesets and the merge script stop a red PR from merging                |
+| Agent review ([`review.yml`](.github/workflows/review.yml))             | A second model checks the impl PR against the spec, and sends it back for rework. A required check, set only by the reviewer app                                               | It's a model's judgement. The weekly digest is my after-the-fact look                             |
+| Owner review ([`owner-review.yml`](.github/workflows/owner-review.yml)) | Flags risky PRs and fails until I approve them                                                                                                                                 | Only as good as its rules in `factory.json`                                                       |
+| Mutation floor ([`mutation.yml`](.github/workflows/mutation.yml))       | Fails a PR whose changed files' unit tests kill under 70% of the mutants they reach                                                                                            | Doesn't count code only integration or E2E tests reach                                            |
+| Merge script ([`merge.yml`](.github/workflows/merge.yml))               | Merges the builder's PRs at the exact commit whose checks all passed                                                                                                           | No judgement of its own: it trusts the checks                                                     |
+| `main: checks` ruleset on GitHub                                        | No direct pushes, force pushes or deletion. Merges need seven green checks: Check, Locks, Integration tests, E2E tests, Agent review, Owner review and Stryker (changed files) | Nobody can bypass it, admins included                                                             |
+| `main: review` ruleset on GitHub                                        | Merges need a PR                                                                                                                                                               | No bypass                                                                                         |
+| My review                                                               | Approving specs, and approving PRs that Owner review flags                                                                                                                     | Only as good as my attention                                                                      |
 
 Putting that together:
 
 - **Prevented by GitHub:** pushing straight to `main`, rewriting its
-  history, deleting it, or merging a PR whose checks aren't all green.
-  That holds for admins too.
+  history, deleting it, or merging a PR whose checks aren't all green,
+  including Agent review and Owner review. That holds for admins too.
 - **Caught by CI on every PR:** implementation changing locked paths or
   existing test lines, missing or invalid red proofs, leftover todos,
   requirements without tests, a spec that drifted from its approved
-  issue, a spec PR that doesn't close its issue, and failing tests.
+  issue, a spec PR that doesn't close its issue, weak tests on the
+  changed code, and failing tests.
 - **Kept apart by identity:** the factory's agents act as the
   `tp-tx-builder` and `tp-tx-reviewer` GitHub Apps, which aren't
-  approvers, so `pnpm spec:approved` can tell their actions from mine.
-  The builder app can't change workflows or repository settings. Agents
-  I run by hand in my own sessions still use my account, so for those the
-  agent hooks are what stop them adding the `approved` label or merging.
-- **Up to me:** whether a spec is right, and reviewing changes to locked
-  paths on spec branches (spec work is allowed to change them;
-  [`CODEOWNERS`](.github/CODEOWNERS) lists the rules and checks, and the
-  ruleset requires my review for those). Also merging, and deciding what
-  to do with a failed agent review or an owner-review flag. I still merge
-  every PR, using the admin bypass where the review rule needs it. A red
-  PR still can't merge.
-
-The admin bypass is a temporary measure while I'm developing the
-factory. Where this is heading: my only job is to work out the spec with
-an agent and approve it. Everything after that (tests, code, review and
-merging) is owned by agents and gated by the checks.
+  approvers, so `pnpm spec:approved` and Owner review can tell their
+  actions from mine. The builder app can't change workflows or repository
+  settings, and only the reviewer app can set `Agent review`. Agents I
+  run by hand in my own sessions still use my account, so for those the
+  agent hooks are what stop them adding the `approved` label or merging,
+  and I merge their PRs myself.
+- **Up to me:** whether a spec is right, and approving whatever Owner
+  review flags, which includes every change to the factory's own rules
+  and checks. Everything else merges without me, and the weekly digest
+  lists it.
 
 ## See it in action
 
@@ -481,6 +490,7 @@ pnpm check:locks        # this branch only changes what its kind of work may
 pnpm check:todos        # no todo left, except on a draft spec PR
 pnpm check:red          # the red proof holds
 pnpm check:owner-review # which owner review rules this branch matches
+pnpm merge:decide <pr>  # would the merge script merge this PR now
 pnpm hooks:done         # everything "done" needs, the way CI runs it
 pnpm test:mutation      # Stryker (slow)
 ```
@@ -493,27 +503,30 @@ product. I'm rolling out automation in phases:
 - **Earlier phases (done):** the rules, checks and hooks, then agents
   under their own GitHub identities and planning that starts on my
   `approved` label.
-- **Phase 3 (in place, not yet signed off):** agents write the specs,
-  tests and code, GPT-6.2 Sol reviews it, and owner review runs in shadow
-  mode. Four features have gone through, and every one needed my help at
+- **Phase 3 (in place):** agents write the specs, tests and code, and
+  GPT-6.2 Sol reviews it. Four features have gone through, and every one needed my help at
   some point, mostly because the run found a gap in the factory, which I
   then fixed. Phase 3 is done when two features go through with
   no help from me.
-- **Phase 4 (planned, not built):** agents merge PRs that pass every
-  check (auto-merge), agent review and owner review become required
-  checks, and a weekly digest tells me what the factory did.
+- **Phase 4 (built, being proven):** a script merges the factory's PRs
+  once every check passes, agent review, owner review and a 70% mutation
+  floor are required checks, there's no admin bypass, and a weekly digest
+  tells me what merged without me
+  ([#52](https://github.com/topeomot2/project-tx-ind/issues/52)). It's
+  done when a feature goes from my label to `main` with no clicks, and a
+  risky PR waits for me.
 
 A few other things I know are still missing:
 
 - When an existing requirement changes, rather than a new one being
   added, there's no special marker for it yet. That kind of change goes
   through one spec PR and my review.
-- Mutation testing reports a score but doesn't fail the build, and it
-  doesn't run the integration or end-to-end tests yet.
+- Mutation testing doesn't run the integration or end-to-end tests yet,
+  so the floor only counts code that unit and property tests reach.
 - The red proof covers unit and property tests only, so a feature with
   only end-to-end tests has no proof that they failed first.
-- I still merge every PR, as an admin where needed. See the
-  [trust model](#trust-model-whats-enforced-where).
+- A flagged feature needs my approval twice, once on the impl PR and
+  once on the spec PR, because the second merge is a new commit.
 - Some safeguards, such as keeping production password hashing at OWASP's
   recommended settings, are checked in review rather than by a test.
 
