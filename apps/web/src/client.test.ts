@@ -224,3 +224,7 @@ describe("api client", () => {
     expect(JSON.parse(sent[0]?.body ?? "")).toEqual({ aboutMe: "New" });
   });
 });
+
+describe("api client change password", () => {
+  it.todo("WCL-16: change password sends the body and the token");
+});

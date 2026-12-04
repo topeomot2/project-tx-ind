@@ -68,3 +68,7 @@ describe("register form checks", () => {
     expect(tooLong).toEqual({ aboutMe: aboutMeMessage });
   });
 });
+
+describe("change password form checks", () => {
+  it.todo("WFORM-8: the change password form checks each field");
+});

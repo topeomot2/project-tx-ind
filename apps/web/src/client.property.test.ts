@@ -3,8 +3,14 @@ import { describe, expect, it } from "vitest";
 import { createApiClient, type ApiClient } from "./client.ts";
 import { fakeFetch } from "./testing/fake-fetch.ts";
 
-/** The methods WCL-9 covers; WCL-15 covers the About Me calls. */
-type Method = Exclude<keyof ApiClient, "aboutMe" | "updateAboutMe">;
+/**
+ * The methods WCL-9 covers; WCL-15 covers the About Me calls and WCL-17
+ * change password.
+ */
+type Method = Exclude<
+  keyof ApiClient,
+  "aboutMe" | "updateAboutMe" | "changePassword"
+>;
 
 /** The statuses each method answers with a result (web-client.md). */
 const expected: Record<Method, number[]> = {
@@ -87,4 +93,8 @@ describe("api client About Me calls", () => {
       }),
     );
   });
+});
+
+describe("api client change password", () => {
+  it.todo("WCL-17: unexpected answers throw for change password");
 });

@@ -1,7 +1,7 @@
 ---
 id: WCL
 status: approved
-issue: 15
+issue: 35
 contracts:
   [
     ApiError,
@@ -11,6 +11,7 @@ contracts:
     Session,
     AboutMe,
     UpdateAboutMeRequest,
+    ChangePasswordRequest,
   ]
 ---
 
@@ -29,11 +30,11 @@ session (`web-session.md`) or check form fields (`web-forms.md`).
 
 ### Exports
 
-| Export            | Kind     | Summary                                                                 |
-| ----------------- | -------- | ----------------------------------------------------------------------- |
-| `createApiClient` | function | `createApiClient({ baseUrl, fetch })`: an `ApiClient`                   |
-| `ApiClient`       | type     | `register`, `logIn`, `me`, `logOut`, `aboutMe`, `updateAboutMe` (below) |
-| `Result`          | type     | `{ ok: true, value } \| { ok: false, code }`                            |
+| Export            | Kind     | Summary                                                                                   |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `createApiClient` | function | `createApiClient({ baseUrl, fetch })`: an `ApiClient`                                     |
+| `ApiClient`       | type     | `register`, `logIn`, `me`, `logOut`, `aboutMe`, `updateAboutMe`, `changePassword` (below) |
+| `Result`          | type     | `{ ok: true, value } \| { ok: false, code }`                                              |
 
 `fetch` has the shape of the global `fetch`; the app passes the real one
 and `baseUrl` from `VITE_API_URL` (`web.md`), such as
@@ -42,30 +43,33 @@ and `baseUrl` from `VITE_API_URL` (`web.md`), such as
 
 `ApiClient` (all async):
 
-| Method                                       | Request                                           | Returns                                                     |
-| -------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
-| `register(RegisterRequest)`                  | `POST /users`, JSON body                          | `Result<User, "email_taken" \| "validation_failed">`        |
-| `logIn(LogInRequest)`                        | `POST /sessions`, JSON body                       | `Result<Session, "invalid_credentials">`                    |
-| `me(token)`                                  | `GET /users/me`, bearer token                     | `Result<User, "unauthenticated">`                           |
-| `logOut(token)`                              | `DELETE /users/me/sessions`, bearer token         | `Result<null, "unauthenticated">`                           |
-| `aboutMe(token)`                             | `GET /users/me/about`, bearer token               | `Result<AboutMe, "unauthenticated">`                        |
-| `updateAboutMe(token, UpdateAboutMeRequest)` | `PUT /users/me/about`, JSON body and bearer token | `Result<AboutMe, "unauthenticated" \| "validation_failed">` |
+| Method                                         | Request                                              | Returns                                                                              |
+| ---------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `register(RegisterRequest)`                    | `POST /users`, JSON body                             | `Result<User, "email_taken" \| "validation_failed">`                                 |
+| `logIn(LogInRequest)`                          | `POST /sessions`, JSON body                          | `Result<Session, "invalid_credentials">`                                             |
+| `me(token)`                                    | `GET /users/me`, bearer token                        | `Result<User, "unauthenticated">`                                                    |
+| `logOut(token)`                                | `DELETE /users/me/sessions`, bearer token            | `Result<null, "unauthenticated">`                                                    |
+| `aboutMe(token)`                               | `GET /users/me/about`, bearer token                  | `Result<AboutMe, "unauthenticated">`                                                 |
+| `updateAboutMe(token, UpdateAboutMeRequest)`   | `PUT /users/me/about`, JSON body and bearer token    | `Result<AboutMe, "unauthenticated" \| "validation_failed">`                          |
+| `changePassword(token, ChangePasswordRequest)` | `PUT /users/me/password`, JSON body and bearer token | `Result<Session, "invalid_credentials" \| "unauthenticated" \| "validation_failed">` |
 
 A JSON body is sent with `content-type: application/json`. A bearer token
 is sent as `authorization: Bearer <token>`.
 
 ### Error modes
 
-| Situation                                                   | Result                                       |
-| ----------------------------------------------------------- | -------------------------------------------- |
-| `register` gets `409`                                       | `{ ok: false, code: "email_taken" }`         |
-| `register` gets `400`                                       | `{ ok: false, code: "validation_failed" }`   |
-| `logIn` gets `401`                                          | `{ ok: false, code: "invalid_credentials" }` |
-| `me` or `logOut` gets `401`                                 | `{ ok: false, code: "unauthenticated" }`     |
-| `aboutMe` or `updateAboutMe` gets `401`                     | `{ ok: false, code: "unauthenticated" }`     |
-| `updateAboutMe` gets `400`                                  | `{ ok: false, code: "validation_failed" }`   |
-| Any other status, or a success body that fails its contract | throws an `Error`                            |
-| `fetch` rejects (network down)                              | the rejection is passed on                   |
+| Situation                                                   | Result                                                                        |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `register` gets `409`                                       | `{ ok: false, code: "email_taken" }`                                          |
+| `register` gets `400`                                       | `{ ok: false, code: "validation_failed" }`                                    |
+| `logIn` gets `401`                                          | `{ ok: false, code: "invalid_credentials" }`                                  |
+| `me` or `logOut` gets `401`                                 | `{ ok: false, code: "unauthenticated" }`                                      |
+| `aboutMe` or `updateAboutMe` gets `401`                     | `{ ok: false, code: "unauthenticated" }`                                      |
+| `updateAboutMe` gets `400`                                  | `{ ok: false, code: "validation_failed" }`                                    |
+| `changePassword` gets `401`                                 | the `code` of its `ApiError` body, `invalid_credentials` or `unauthenticated` |
+| `changePassword` gets `400`                                 | `{ ok: false, code: "validation_failed" }`                                    |
+| Any other status, or a success body that fails its contract | throws an `Error`                                                             |
+| `fetch` rejects (network down)                              | the rejection is passed on                                                    |
 
 ### Configuration
 
@@ -166,6 +170,11 @@ a scripted `Response`, and `baseUrl: "/api"`.
   `{ ok: false, code: "unauthenticated" }`, then
   `{ ok: false, code: "validation_failed" }`
 
+### WCL-16: Change password sends the body and the token
+
+- **Input:** `changePassword("T", { currentPassword: "correct horse battery", newPassword: "tr0ub4dor & 3 more" })`; the fake answers `200` with a valid `Session`, then `401` with `code: "invalid_credentials"`, then `401` with `code: "unauthenticated"`, then `400` with `code: "validation_failed"`
+- **Expected:** one `PUT /api/users/me/password` with `content-type: application/json`, `authorization: Bearer T` and that body as JSON; `{ ok: true, value: <that Session> }`, then `{ ok: false, code: "invalid_credentials" }`, then `{ ok: false, code: "unauthenticated" }`, then `{ ok: false, code: "validation_failed" }`
+
 ## Invariants
 
 ### WCL-9: Unexpected statuses throw
@@ -179,6 +188,10 @@ of the tables above (for example `500` for any method, `409` for `logIn`,
 For `aboutMe` and `updateAboutMe`, and every status from 200 to 599 that
 is not in its row of the tables above, the method rejects with an
 `Error`.
+
+### WCL-17: Unexpected answers throw for change password
+
+An invariant. For `changePassword`, every status from 200 to 599 that is not in its row of the tables above, a `401` whose body is not an `ApiError` with `code` `invalid_credentials` or `unauthenticated`, and a `200` whose body is not a `Session`, make the method reject with an `Error`.
 
 ## Safeguards
 

@@ -3,6 +3,7 @@ import {
   SessionSchema,
   UserSchema,
   type AboutMe,
+  type ChangePasswordRequest,
   type LogInRequest,
   type RegisterRequest,
   type Session,
@@ -32,6 +33,15 @@ export interface ApiClient {
     token: string,
     request: UpdateAboutMeRequest,
   ): Promise<Result<AboutMe, "unauthenticated" | "validation_failed">>;
+  changePassword(
+    token: string,
+    request: ChangePasswordRequest,
+  ): Promise<
+    Result<
+      Session,
+      "invalid_credentials" | "unauthenticated" | "validation_failed"
+    >
+  >;
 }
 
 export interface ApiClientDeps {
@@ -175,6 +185,9 @@ export function createApiClient({ baseUrl, fetch }: ApiClientDeps): ApiClient {
         default:
           throw unexpected("PUT", "/users/me/about", response);
       }
+    },
+    changePassword() {
+      throw new Error("NotImplemented");
     },
   };
 }

@@ -52,3 +52,19 @@ export function aboutMeErrors(values: { aboutMe: string }): {
     ? {}
     : { aboutMe: messages.aboutMe };
 }
+
+/** A message for each change password form field that is not valid. */
+export interface ChangePasswordErrors {
+  currentPassword?: string;
+  newPassword?: string;
+  confirmPassword?: string;
+}
+
+/** Checks the change password form. See specs/modules/web-forms.md. */
+export const changePasswordErrors: (values: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}) => ChangePasswordErrors = () => {
+  throw new Error("NotImplemented");
+};

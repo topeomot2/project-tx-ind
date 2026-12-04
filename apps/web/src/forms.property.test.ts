@@ -32,3 +32,7 @@ describe("register form checks", () => {
     );
   });
 });
+
+describe("change password form checks", () => {
+  it.todo("WFORM-9: matching passwords within the rules have no messages");
+});

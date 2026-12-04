@@ -255,3 +255,19 @@ test("WEB-13: logging in before verifying offers a new link", async ({
     .poll(async () => (await emailsTo(page.request, email)).length)
     .toBe(2);
 });
+
+// Change password (issue #35). WEB-14 is the tracer bullet: make it work
+// first.
+test.fixme("WEB-14: a logged-in visitor can change their password", () =>
+  undefined);
+test.fixme("WEB-15: a wrong current password says so", () => undefined);
+test.fixme("WEB-16: the change password form checks the fields before sending", () =>
+  undefined);
+test.fixme("WEB-17: changing the password logs out the other browsers", () =>
+  undefined);
+test.fixme("WEB-18: the change password page needs a logged-in visitor", () =>
+  undefined);
+test.fixme("WEB-19: a session ended elsewhere sends the visitor to log in", () =>
+  undefined);
+test.fixme("WEB-20: a failing api shows a general error on the change password page", () =>
+  undefined);
