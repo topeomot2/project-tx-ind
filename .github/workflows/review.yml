@@ -68,7 +68,7 @@ jobs:
           base="$(jq -r .base.ref <<< "$json")"
           [ "$base" = "spec/${BRANCH#impl/}" ] || skip "not into its spec branch"
           if jq -e '.labels | map(.name) | index("needs-human")' <<< "$json" > /dev/null; then
-            skip "needs a human"
+            skip "needs a human (remove the needs-human label, then re-run)"
           fi
           pr="$(jq -r .number <<< "$json")"
           spec_pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${base}" --jq '.[0].number // empty')"
@@ -211,4 +211,5 @@ jobs:
             -f status=completed -f conclusion=failure \
             -f "output[title]=The review did not finish" \
             -f "output[summary]=See the run: $RUN_URL. Re-run the Review workflow once the cause is fixed."
-          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=needs-human" --silent
+          # No needs-human here: that label makes a re-run skip the PR, and
+          # a broken run is fixed by re-running it, not by the owner's review.
