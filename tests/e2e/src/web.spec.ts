@@ -258,16 +258,190 @@ test("WEB-13: logging in before verifying offers a new link", async ({
 
 // Change password (issue #35). WEB-14 is the tracer bullet: make it work
 // first.
-test.fixme("WEB-14: a logged-in visitor can change their password", () =>
-  undefined);
-test.fixme("WEB-15: a wrong current password says so", () => undefined);
-test.fixme("WEB-16: the change password form checks the fields before sending", () =>
-  undefined);
-test.fixme("WEB-17: changing the password logs out the other browsers", () =>
-  undefined);
-test.fixme("WEB-18: the change password page needs a logged-in visitor", () =>
-  undefined);
-test.fixme("WEB-19: a session ended elsewhere sends the visitor to log in", () =>
-  undefined);
-test.fixme("WEB-20: a failing api shows a general error on the change password page", () =>
-  undefined);
+const newPassword = "tr0ub4dor & 3 more";
+
+/** Fills the change password form on the page it is on, and sends it. */
+async function fillChangePassword(
+  page: Page,
+  current: string,
+  next: string,
+  confirm: string,
+) {
+  await page.getByLabel("Current password", { exact: true }).fill(current);
+  await page.getByLabel("New password", { exact: true }).fill(next);
+  await page.getByLabel("Confirm new password", { exact: true }).fill(confirm);
+  await page.getByRole("button", { name: "Change password" }).click();
+}
+
+/** Creates Ada's account and logs in; ends on the welcome page. */
+async function loggedInAda(page: Page) {
+  const email = freshEmail();
+  await createAccount(page, email);
+  await fillLogIn(page, email);
+  await expect(welcome(page)).toBeVisible();
+  return email;
+}
+
+/** The status of logging in through the api with this password. */
+async function logInStatus(page: Page, email: string, withPassword: string) {
+  const response = await page.request.post(`${apiURL}/sessions`, {
+    data: { email, password: withPassword },
+  });
+  return response.status();
+}
+
+test("WEB-14: a logged-in visitor can change their password", async ({
+  page,
+}) => {
+  const email = await loggedInAda(page);
+
+  await page.getByRole("link", { name: "Change password" }).click();
+  await expect(page).toHaveURL(/\/change-password$/);
+  await expect(
+    page.getByRole("heading", { name: "Change password" }),
+  ).toBeVisible();
+  for (const label of [
+    "Current password",
+    "New password",
+    "Confirm new password",
+  ]) {
+    await expect(page.getByLabel(label, { exact: true })).toHaveAttribute(
+      "type",
+      "password",
+    );
+  }
+  await fillChangePassword(page, password, newPassword, newPassword);
+
+  await expect(page.getByRole("status")).toHaveText(
+    "Your password is changed.",
+  );
+  await page.goto("/");
+  await expect(welcome(page)).toBeVisible();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await fillLogIn(page, email, newPassword);
+  await expect(welcome(page)).toBeVisible();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await fillLogIn(page, email, password);
+  await expect(page.getByRole("alert")).toHaveText(
+    "The email or password is wrong.",
+  );
+});
+
+test("WEB-15: a wrong current password says so", async ({ page }) => {
+  const email = await loggedInAda(page);
+  await page.goto("/change-password");
+
+  await fillChangePassword(page, "not the password", newPassword, newPassword);
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "The current password is wrong.",
+  );
+  await expect(page).toHaveURL(/\/change-password$/);
+  await page.goto("/");
+  await expect(welcome(page)).toBeVisible();
+  expect(await logInStatus(page, email, password)).toBe(200);
+});
+
+test("WEB-16: the change password form checks the fields before sending", async ({
+  page,
+}) => {
+  const email = await loggedInAda(page);
+  await page.goto("/change-password");
+  await expect(
+    page.getByRole("heading", { name: "Change password" }),
+  ).toBeVisible();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith(`${apiURL}/users/me/password`)) {
+      sent.push(request.url());
+    }
+  });
+
+  await fillChangePassword(page, "", "p".repeat(14), "something else entirely");
+
+  await expect(page.getByText("Enter your current password.")).toBeVisible();
+  await expect(
+    page.getByText("A password has 15 to 128 characters."),
+  ).toBeVisible();
+  await expect(page.getByText("The new passwords do not match.")).toBeVisible();
+  await expect(page).toHaveURL(/\/change-password$/);
+  expect(sent).toEqual([]);
+  expect(await logInStatus(page, email, password)).toBe(200);
+});
+
+test("WEB-17: changing the password logs out the other browsers", async ({
+  browser,
+}) => {
+  const a = await (await browser.newContext()).newPage();
+  const b = await (await browser.newContext()).newPage();
+  const email = await loggedInAda(a);
+  await fillLogIn(b, email);
+  await expect(welcome(b)).toBeVisible();
+
+  await a.goto("/change-password");
+  await fillChangePassword(a, password, newPassword, newPassword);
+  await expect(a.getByRole("status")).toHaveText("Your password is changed.");
+  await b.reload();
+  await a.goto("/");
+
+  await expect(b).toHaveURL(/\/login$/);
+  await expect(b.getByRole("heading", { name: "Log in" })).toBeVisible();
+  await expect(welcome(a)).toBeVisible();
+});
+
+test("WEB-18: the change password page needs a logged-in visitor", async ({
+  page,
+}) => {
+  await page.goto("/change-password");
+
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
+});
+
+test("WEB-19: a session ended elsewhere sends the visitor to log in", async ({
+  browser,
+}) => {
+  const a = await (await browser.newContext()).newPage();
+  const b = await (await browser.newContext()).newPage();
+  const email = await loggedInAda(a);
+  await fillLogIn(b, email);
+  await expect(welcome(b)).toBeVisible();
+  await b.goto("/change-password");
+  await expect(
+    b.getByRole("heading", { name: "Change password" }),
+  ).toBeVisible();
+
+  await a.getByRole("button", { name: "Log out" }).click();
+  await expect(a).toHaveURL(/\/login$/);
+  await fillChangePassword(b, password, newPassword, newPassword);
+
+  await expect(b).toHaveURL(/\/login$/);
+  await expect(b.getByRole("heading", { name: "Log in" })).toBeVisible();
+  expect(await logInStatus(b, email, password)).toBe(200);
+});
+
+test("WEB-20: a failing api shows a general error on the change password page", async ({
+  page,
+}) => {
+  await loggedInAda(page);
+  await page.route(`${apiURL}/users/me/password`, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "internal_error",
+        message: "Something went wrong.",
+      }),
+    }),
+  );
+  await page.goto("/change-password");
+
+  await fillChangePassword(page, password, newPassword, newPassword);
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "Something went wrong. Try again.",
+  );
+  await expect(page).toHaveURL(/\/change-password$/);
+});
