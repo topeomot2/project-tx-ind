@@ -1,5 +1,11 @@
+import { readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import type { AccountStore, StoredUser } from "./accounts.ts";
+import { migrationOrder } from "./migrations.ts";
+
+/** apps/api/migrations/: the .sql files that migrate() runs. */
+const migrationsFolder = new URL("../migrations/", import.meta.url);
 
 /** The Postgres adapter for AccountStore, plus table setup and shutdown. */
 export interface PostgresAccountStore extends AccountStore {
@@ -43,30 +49,9 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
 
   return {
     async migrate() {
-      await sql`
-        create table if not exists users (
-          id uuid primary key default gen_random_uuid(),
-          name text not null,
-          email text not null unique,
-          password_hash text not null,
-          token_version integer not null default 0
-        )
-      `;
-      await sql`
-        alter table users
-        add column if not exists email_verified boolean not null default false
-      `;
-      await sql`
-        alter table users
-        add column if not exists about_me text not null default ''
-      `;
-      await sql`
-        create table if not exists email_verifications (
-          token_hash text primary key,
-          user_id uuid not null references users (id) on delete cascade,
-          expires_at timestamptz not null
-        )
-      `;
+      for (const name of migrationOrder(await readdir(migrationsFolder))) {
+        await sql.file(fileURLToPath(new URL(name, migrationsFolder)));
+      }
     },
     async close() {
       await sql.end({ timeout: 5 });

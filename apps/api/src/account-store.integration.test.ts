@@ -1,5 +1,6 @@
 import { startServices, type RunningServices } from "@repo/services";
 import { randomUUID } from "node:crypto";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createPostgresAccountStore,
@@ -185,9 +186,101 @@ describe("Postgres account store", () => {
     expect(found).toBeUndefined();
   });
 
-  it.todo(
-    "STORE-13: migrate on an empty database creates the tables as before",
-  );
+  it("STORE-13: migrate on an empty database creates the tables as before", async () => {
+    const url = await freshDatabase("store13_empty");
+    const empty = createPostgresAccountStore(url);
 
-  it.todo("STORE-14: migrate upgrades an older users table");
+    await empty.migrate();
+    const inserted = await empty.insertUser({
+      name: "Store Thirteen",
+      email: "store13@example.com",
+      passwordHash: "h1",
+      aboutMe: "Thirteen",
+    });
+    const id = inserted === "email_taken" ? "" : inserted.id;
+    const expiresAt = new Date("2026-11-28T12:00:00.000Z");
+    await empty.insertVerification({
+      userId: id,
+      tokenHash: "t13",
+      expiresAt,
+    });
+    const found = await empty.findUserById(id);
+    const aboutMe = await empty.findAboutMe(id);
+    const verification = await empty.takeVerification("t13");
+    await empty.close();
+    await dropDatabase("store13_empty");
+
+    expect(found).toEqual({
+      id,
+      name: "Store Thirteen",
+      email: "store13@example.com",
+      passwordHash: "h1",
+      tokenVersion: 0,
+      emailVerified: false,
+    });
+    expect(aboutMe).toBe("Thirteen");
+    expect(verification).toEqual({ userId: id, expiresAt });
+  });
+
+  it("STORE-14: migrate upgrades an older users table", async () => {
+    const url = await freshDatabase("store14_older");
+    const older = postgres(url, { max: 1, onnotice: () => undefined });
+    await older`
+      create table users (
+        id uuid primary key default gen_random_uuid(),
+        name text not null,
+        email text not null unique,
+        password_hash text not null,
+        token_version integer not null default 0
+      )
+    `;
+    const [row] = await older<{ id: string }[]>`
+      insert into users (name, email, password_hash)
+      values ('Store Fourteen', 'store14@example.com', 'h1')
+      returning id
+    `;
+    await older.end({ timeout: 5 });
+    const id = row?.id ?? "";
+    const upgraded = createPostgresAccountStore(url);
+
+    await upgraded.migrate();
+    const found = await upgraded.findUserById(id);
+    const aboutMe = await upgraded.findAboutMe(id);
+    await upgraded.close();
+    await dropDatabase("store14_older");
+
+    expect(found).toEqual({
+      id,
+      name: "Store Fourteen",
+      email: "store14@example.com",
+      passwordHash: "h1",
+      tokenVersion: 0,
+      emailVerified: false,
+    });
+    expect(aboutMe).toBe("");
+  });
+
+  /** Creates an empty database on the test server, and returns its URL. */
+  async function freshDatabase(name: string): Promise<string> {
+    await dropDatabase(name);
+    const admin = postgres(services?.databaseUrl ?? "", {
+      max: 1,
+      onnotice: () => undefined,
+    });
+    await admin`create database ${admin(name)}`;
+    await admin.end({ timeout: 5 });
+    const url = new URL(services?.databaseUrl ?? "");
+    url.pathname = `/${name}`;
+    return url.toString();
+  }
+
+  /** Drops a database that freshDatabase made, if it is there. */
+  async function dropDatabase(name: string): Promise<void> {
+    const admin = postgres(services?.databaseUrl ?? "", {
+      max: 1,
+      onnotice: () => undefined,
+    });
+    await admin`drop database if exists ${admin(name)} with (force)`;
+    await admin.end({ timeout: 5 });
+  }
 });
