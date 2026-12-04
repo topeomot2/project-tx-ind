@@ -376,6 +376,16 @@ test("WEB-16: the change password form checks the fields before sending", async 
     page.getByText("A password has 15 to 128 characters."),
   ).toBeVisible();
   await expect(page.getByText("The new passwords do not match.")).toBeVisible();
+  // Each message is tied to its own field, not just shown on the page.
+  await expect(page.getByLabel("Current password")).toHaveAccessibleDescription(
+    "Enter your current password.",
+  );
+  await expect(
+    page.getByLabel("New password", { exact: true }),
+  ).toHaveAccessibleDescription("A password has 15 to 128 characters.");
+  await expect(
+    page.getByLabel("Confirm new password"),
+  ).toHaveAccessibleDescription("The new passwords do not match.");
   await expect(page).toHaveURL(/\/change-password$/);
   expect(sent).toEqual([]);
   expect(await logInStatus(page, email, password)).toBe(200);
