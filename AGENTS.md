@@ -46,6 +46,10 @@ pnpm check:closes --body-file <f>  # a spec PR closes its spec issues
 pnpm check:spec-matches-issue  # a spec PR says what its issue approved (needs gh)
 pnpm check:owner-review # which ownerReview rules (factory.json) this branch matches
 pnpm mutation:targets   # the changed files Stryker mutates on this branch
+pnpm mutation:floor <pkg>...  # each package's Stryker score reaches the floor
+pnpm merge:decide <pr>  # would the merge workflow merge PR <pr> now (needs gh)
+pnpm review:main <pr>   # the Agent review PR <pr> into main gets (needs gh)
+pnpm factory:digest     # PRs merged without an approver this week (needs gh)
 pnpm spec:record <n>    # the approval record for spec issue <n> (needs gh)
 pnpm spec:lint <n>      # spec issue <n> has the shape planning reads (needs gh)
 pnpm red:record         # implementation: record that the new tests fail
@@ -101,10 +105,13 @@ Every feature reaches `main` as a stack of two PRs:
    `spec/<topic>`, described as `Part of #<n>`. It fills the todos, commits the red proof, then the
    code. All four checks must be green: no todo may be left, and
    `pnpm check:red` re-runs the new tests at the proof's commit to confirm
-   they failed before the code. Merge it into `spec/<topic>`.
-3. The spec PR now holds specs, tests, the red proof and code. Mark it
-   ready (CI runs again, and now no todo may be left) and merge it into
-   `main`. GitHub closes the spec issue.
+   they failed before the code. Once the agent review, owner review and
+   mutation floor pass too, the merge workflow merges it into
+   `spec/<topic>`.
+3. The spec PR now holds specs, tests, the red proof and code. The merge
+   workflow marks it ready (CI runs again, and now no todo may be left)
+   and merges it into `main` when every check is green. GitHub closes the
+   spec issue.
 
 The red proof is also uploaded as the `red-proof` artifact of the
 `Locks` job, and shown in its job summary.
@@ -134,8 +141,8 @@ imports, helpers), but never changes or removes a line that was already
 there. Once the red proof is committed, the tests it covers are locked.
 
 CI enforces this on every pull request (`pnpm check:locks`,
-`pnpm check:red`). On spec branches, `.github/CODEOWNERS` makes the owner
-review changes to the rules and checks. If one is wrong, stop and raise a change request. See
+`pnpm check:red`). On spec branches, the Owner review check (its `infra`
+and `rules` rules) makes the owner review changes to the rules and checks. If one is wrong, stop and raise a change request. See
 `docs/rules/tdd.md`.
 
 ## Hooks
@@ -174,8 +181,9 @@ checks. Agents never approve their own work.
 **Agent identities.** Agents act on GitHub through two GitHub Apps, never
 through the owner's account (`factory.json` "agents"):
 
-- `tp-tx-builder` pushes branches, opens PRs and sets labels. It has no
-  permission to change workflows or repository settings.
+- `tp-tx-builder` pushes branches, opens PRs, sets labels and, through
+  the merge workflow only, merges factory PRs. It has no permission to
+  change workflows or repository settings.
 - `tp-tx-reviewer` reviews PRs and reports the `Agent review` check.
 
 What runs on its own, and how to stop it, is in `docs/rules/automation.md`.
@@ -183,17 +191,21 @@ What runs on its own, and how to stop it, is in `docs/rules/automation.md`.
 Because the owner is no longer the author of agent PRs, the owner can
 review them like anyone else's.
 
-**Rulesets.** `main: checks` (the four required checks, no force push, no
-deletion) has no bypass, so nobody, admins included, can merge a PR until
-every check is green. `main: review` asks for no general approval, but
-requires the code owner's review of any change to the paths in
-`.github/CODEOWNERS` (the rules and the checks), and a fresh review after
-any push that follows it.
+**Rulesets.** `main: checks` has no bypass, so nobody, admins included,
+can merge a PR until every check is green: `Check`, `Locks`,
+`Integration tests`, `E2E tests`, `Agent review` (set only by the
+reviewer app), `Owner review` and `Stryker (changed files)` (the mutation
+floor). It also forbids force pushes and deletion. `main: review` asks for
+a PR and no approval, and has no bypass either.
 
-**For now, during development**, the owner still merges each PR, and
-repository admins can bypass `main: review`. Automation is added in phases
-(planning on the `approved` label, then tests, code and review, then the
-merge). The bypass goes in the last phase, when agents own the merge.
+**Merging.** The merge workflow (`.github/workflows/merge.yml`, a script,
+no model) merges the builder's impl and spec PRs once every check is
+green. The owner's part after approving the spec is only the PRs that
+Owner review flags (database, auth, secrets, dependencies, infrastructure,
+the rules and checks, data, large changes, or an `owner-review` label):
+their check waits for the owner's approval. PRs the owner opens, including
+those from agents the owner runs by hand, are merged by the owner. A
+weekly digest issue lists what merged without the owner.
 
 ## Done means
 

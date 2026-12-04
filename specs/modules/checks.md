@@ -1,7 +1,7 @@
 ---
 id: CHK
 status: approved
-issue: 44
+issue: 52
 contracts: []
 ---
 
@@ -74,6 +74,14 @@ Everything a caller must know to use this module. Tests use only this.
 | `labelMatch`              | function | The `label` match when the PR or its issue has `owner-review`              |
 | `ownerReviewComment`      | function | The comment that lists each matched rule                                   |
 | `mutationTargets`         | function | Changed files each package's Stryker config mutates                        |
+| `factoryPr`               | function | Whether a PR is the builder's impl or spec PR, or why not                  |
+| `mergeAction`             | function | Whether the merge workflow merges a PR now, waits, or skips it             |
+| `ownerApproved`           | function | Whether an approver approved a PR's head commit                            |
+| `ownerReviewVerdict`      | function | Whether Owner review passes, or what it waits for                          |
+| `agentReviewOnMain`       | function | The Agent review a PR into main gets, if any                               |
+| `mutationScore`           | function | The share of covered mutants a Stryker report killed                       |
+| `mutationFloorProblems`   | function | Packages whose score on changed files is below the floor                   |
+| `digestBody`              | function | The weekly digest of PRs merged without an approver                        |
 
 CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
 `pnpm check:todos`, `pnpm check:red`, and `pnpm red:record`, which writes
@@ -104,8 +112,18 @@ runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
 hooks read it from `FACTORY_STAGE`, which only the build workflow sets.
 `pnpm check:owner-review` lists the `ownerReview` rules a PR matches
 (CHK-48 to CHK-55) and writes `reports/owner-review.md` and `.json`; it
-fails only when the rules are not valid. `pnpm mutation:targets` prints
-the changed files to mutate, per package (CHK-56).
+fails only when the rules are not valid. Given the PR's author and head
+commit, it also reads the PR's reviews and writes whether Owner review
+passes (CHK-70, CHK-71); `owner-review.yml` fails while it does not.
+`pnpm mutation:targets` prints the changed files to mutate, per package
+(CHK-56). `pnpm mutation:floor <package>...` reads each package's Stryker
+report, prints the scores as a Markdown table and fails when one is below
+the floor (CHK-73). `pnpm merge:decide <pr>` prints what the merge
+workflow does with a PR: merge it at its head commit, wait (and why), or
+skip it (CHK-66 to CHK-69). `pnpm review:main <pr>` prints the Agent
+review a PR into main gets, or nothing (CHK-72). `pnpm factory:digest`
+prints the title and body of the weekly digest issue, or nothing when
+every PR merged in the last 7 days had an approver (CHK-74).
 
 ### Error modes
 
@@ -125,7 +143,13 @@ the changed files to mutate, per package (CHK-56).
 - `DIFF_RANGE`, `PR_BODY`, `PR_LABELS`: what `pnpm check:owner-review`
   compares (default `<BASE_REF>...HEAD`), the PR description, and its
   labels, comma-separated (set by `owner-review.yml`).
+- `PR_NUMBER`, `PR_AUTHOR`, `HEAD_SHA`: the PR, who opened it and its
+  head commit, for the Owner review verdict (set by `owner-review.yml`).
 - Owner review rules come from `factory.json` (`ownerReview`).
+- The checks a factory PR needs before it merges come from `factory.json`
+  (`merge.checks`), and the mutation floor from `mutation.floor`.
+- The reviewer app, whose Agent review counts, comes from `factory.json`
+  (`agents.reviewer`).
 - Approvers come from `factory.json` (`approvers`).
 - The builder app, whose comments carry approval records, comes from
   `factory.json` (`agents.builder`).
@@ -526,7 +550,7 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
 ### CHK-55: The owner review comment lists each match
 
 - **Input:** matches `database` on a file, `data` on a file at line 12, `size`, and twelve `infra` matches; no matches
-- **Expected:** a comment that starts with `<!-- owner-review -->`, says 4 rules matched, lists each rule with its files (`file:line` and the line for a pattern), at most ten per rule then `and 2 more`, and says it does not block the PR (shadow mode); for no matches, `No owner review rule matched.`
+- **Expected:** a comment that starts with `<!-- owner-review -->`, says 4 rules matched, lists each rule with its files (`file:line` and the line for a pattern), at most ten per rule then `and 2 more`, and says the check fails until an approver approves the PR's latest commit; for no matches, `No owner review rule matched.`
 
 ### CHK-56: Mutation runs only on changed files the package mutates
 
@@ -583,6 +607,58 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
 - **Expected:** both start with the `<!-- spec-issue-lint -->` marker; the first lists `- one` and `- two` and says to remove and add `approved` again if it is there; the second says the issue is ready for the owner to approve
 - **Why:** the workflow edits its one marked comment instead of adding a new one on every edit.
 
+### CHK-66: Tells a factory PR from any other
+
+- **Input:** builder `tp-tx-builder[bot]`; `impl/orders` into `spec/orders` by the builder; `spec/orders` into `main` by the builder; `impl/orders` into `spec/cart` by the builder; `spec/orders` into `main` by `topeomot2`; `claude/fix` into `main` by the builder
+- **Expected:** `impl`; `spec`; not a factory PR because `impl/orders` must go into `spec/orders`; not a factory PR because the builder did not open it; not a factory PR because `claude/fix` is not a factory branch
+- **Why:** the merge workflow merges only the builder's PRs of the shape the build makes. The owner merges every other PR by hand.
+
+### CHK-67: A factory PR merges when every required check passed on its head commit
+
+- **Input:** required checks `Check` and `Agent review`; a ready impl PR `impl/orders` into `spec/orders` at commit `abc`, with both checks successful at `abc`
+- **Expected:** merge commit `abc` into `spec/orders`
+- **Why:** the merge names the commit the checks passed on, so GitHub refuses it if anything was pushed after the review.
+
+### CHK-68: A factory PR waits while a required check has not passed
+
+- **Input:** the same PR with `Check` successful at `abc` and `Agent review` in four ways: not reported; in progress; completed with `failure`; successful only at an older commit `old`
+- **Expected:** wait, with one reason each: `Agent review has not reported`; `Agent review is still running`; `Agent review failed (failure)`; `Agent review has not reported`
+- **Why:** when two runs of a check report on the same commit, the later one counts.
+
+### CHK-69: A draft or needs-human factory PR does not merge
+
+- **Input:** a draft spec PR whose required checks all passed; an impl PR labelled `needs-human` whose required checks all passed
+- **Expected:** skipped, because it is a draft; skipped, because it is labelled `needs-human`
+
+### CHK-70: An approver's approval counts only on the PR's head commit
+
+- **Input:** approvers `topeomot2`, head commit `abc`, and these reviews in the order given: `topeomot2` approves at `abc`; `topeomot2` approves at `old`; `someone` approves at `abc`; `topeomot2` approves at `abc` then requests changes at `abc`; `topeomot2` approves at `abc` then comments at `abc`
+- **Expected:** approved; not approved; not approved; not approved; approved
+- **Why:** a comment does not change an approver's decision, but a later request for changes does, and a push after the approval needs a new one.
+
+### CHK-71: Owner review passes only when nothing matched, an approver approved, or the owner opened the PR
+
+- **Input:** approvers `topeomot2`; no match on a PR the builder opened; a match on a builder PR an approver approved at its head; a match on a PR `topeomot2` opened; a match on a builder PR nobody approved
+- **Expected:** pass; pass; pass; fail, waiting for an approver (`topeomot2`) to approve the latest commit
+- **Why:** the merge workflow merges only the builder's PRs, so a PR the owner opened still merges only when the owner merges it.
+
+### CHK-72: Agent review on a PR into main carries over, or comes from the owner
+
+- **Input:** approvers `topeomot2`; a spec PR whose head tree is `t1`, with impl PR #50 merged into it after a successful Agent review on a commit with tree `t1`; the same spec PR with head tree `t2`; a PR `topeomot2` opened; a PR `someone` opened that `topeomot2` approved at its head; a PR `someone` opened with no approval
+- **Expected:** pass, carried over from #50; nothing; pass, opened by the owner; pass, approved by the owner; nothing
+- **Why:** a spec branch whose tree equals the reviewed impl commit holds exactly the reviewed code. Anything else needs a new review, so no check is posted and the PR waits.
+
+### CHK-73: The mutation score counts only covered mutants, against a floor
+
+- **Input:** floor 70; a Stryker report with 6 `Killed`, 1 `Timeout`, 4 `Survived`, 5 `NoCoverage` and 1 `CompileError` mutants in `packages/checks`; one with 7 `Killed` and 3 `Survived`; one with only `NoCoverage` mutants
+- **Expected:** a score of 63.6% and a problem saying `packages/checks` killed 63.6% of covered mutants, below the 70% floor; a score of 70% and no problem; no score and no problem
+- **Why:** Stryker runs only unit and property tests, so code that only integration or E2E tests cover has `NoCoverage` mutants, which say nothing about the tests that do run.
+
+### CHK-74: The weekly digest lists PRs merged without an approver
+
+- **Input:** approvers `topeomot2`; PRs merged this week: #60 merged by `tp-tx-builder[bot]` with no approval; #61 merged by `topeomot2`; #62 merged by `tp-tx-builder[bot]` after `topeomot2` approved it; the same week with only #61
+- **Expected:** a body that lists only #60, with its title, link and who merged it, and says 1 of 3 merged PRs had no approver; nothing for the second week, so no issue is opened
+
 ## Invariants
 
 - None yet.
@@ -601,6 +677,13 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
   issue body through the API rather than from the event into a shell
   command, and only comments: it never adds or removes a label. A unit
   test cannot check workflow settings; review checks them by hand.
+- `merge.yml` uses no model: it runs `pnpm merge:decide` from `main` and
+  merges through the REST merge endpoint with the head commit the checks
+  passed on, so a push after the review makes GitHub refuse the merge. It
+  never retries a refused merge. The `Agent review` check counts only when
+  the reviewer app sets it, which the `main: checks` ruleset enforces. A
+  unit test cannot check workflow or ruleset settings; review checks them
+  by hand.
 
 ## Open questions
 

@@ -219,7 +219,10 @@ describe("owner review", () => {
     expect(comment).toContain("`.github/workflows/w9.yml`");
     expect(comment).not.toContain("`.github/workflows/w10.yml`");
     expect(comment).toContain("  - and 2 more");
-    expect(comment).toContain("does not block");
+    expect(comment).toContain(
+      "fails until an approver approves the PR's latest commit",
+    );
+    expect(comment).not.toContain("Shadow mode");
     expect(ownerReviewComment([])).toBe(
       "<!-- owner-review -->\n**Owner review:** No owner review rule matched.\n",
     );

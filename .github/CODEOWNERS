@@ -1,6 +1,7 @@
 # The owner reviews changes to the factory's own rules before they merge.
-# The `main: review` ruleset requires a code owner's review (and no other
-# approval), so these paths wait for the owner and nothing else does.
+# From phase 4 the Owner review check enforces that (its `infra` and
+# `rules` rules in factory.json cover these paths); this file asks GitHub
+# to request the owner's review on them.
 #
 # Specs and contracts are approved on their spec issue (the `approved`
 # label), and tests are guarded by the locks, the red proof and review, so

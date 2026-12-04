@@ -1,7 +1,7 @@
 // Owner review: which changes the owner looks at before they merge. The
 // rules live in factory.json ("ownerReview"); this matches a PR's files,
-// added lines, size and labels against them. In shadow mode the workflow
-// only labels and comments; it never blocks.
+// added lines, size and labels against them. When a rule matches, the
+// Owner review check fails until an approver approves (merge.ts).
 import { matchesGlob } from "node:path";
 import { closedIssues } from "./closes.ts";
 
@@ -279,7 +279,7 @@ function describe(match: OwnerReviewMatch): string {
 
 /**
  * The comment the workflow keeps on the PR: one section per matched rule,
- * at most ten places each, and that shadow mode does not block the PR.
+ * at most ten places each, and that the check waits for an approver.
  */
 export function ownerReviewComment(
   matches: readonly OwnerReviewMatch[],
@@ -305,7 +305,7 @@ export function ownerReviewComment(
     "",
     ...sections,
     "",
-    "_Shadow mode: this check does not block the PR yet. The rules are `ownerReview` in `factory.json`._",
+    "_This check fails until an approver approves the PR's latest commit. The rules are `ownerReview` in `factory.json`._",
     "",
   ].join("\n");
 }
