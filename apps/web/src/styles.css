@@ -44,6 +44,26 @@ main {
   margin-bottom: 4rem;
 }
 
+/* specs/product/navigation.md: a plain row of links. The current page is
+ * shown by more than colour: only it is bold and underlined. */
+.menu ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.menu a {
+  text-decoration: none;
+}
+
+.menu a[aria-current="page"] {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
 .theme {
   display: flex;
   gap: 0.5rem;

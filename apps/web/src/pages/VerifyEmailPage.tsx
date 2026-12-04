@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../client.ts";
-import { navigate } from "../navigation.ts";
 import { somethingWentWrong } from "./messages.ts";
 
 type State = "checking" | "verified" | "invalid" | "failed";
@@ -38,17 +37,6 @@ export function VerifyEmailPage({ client }: { client: ApiClient }) {
     return (
       <section>
         <h1>Your email is verified</h1>
-        <p>
-          <a
-            href="/login"
-            onClick={(event) => {
-              event.preventDefault();
-              navigate("/login");
-            }}
-          >
-            Log in
-          </a>
-        </p>
       </section>
     );
   }
