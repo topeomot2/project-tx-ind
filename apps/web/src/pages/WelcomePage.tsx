@@ -76,6 +76,9 @@ export function WelcomePage({
           <li>
             <PageLink path="/personal-details">Edit personal details</PageLink>
           </li>
+          <li>
+            <PageLink path="/change-password">Change password</PageLink>
+          </li>
         </ul>
       </nav>
       <button type="button" onClick={() => void logOut()}>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { registerErrors } from "./forms.ts";
 import { aboutMeErrors } from "./forms.ts";
+import { changePasswordErrors } from "./forms.ts";
 
 const valid = {
   name: "Ada Lovelace",
@@ -66,5 +67,43 @@ describe("register form checks", () => {
     expect(empty).toEqual({});
     expect(longest).toEqual({});
     expect(tooLong).toEqual({ aboutMe: aboutMeMessage });
+  });
+});
+
+describe("change password form checks", () => {
+  it("WFORM-8: the change password form checks each field", () => {
+    const form = {
+      currentPassword: "correct horse battery",
+      newPassword: "tr0ub4dor & 3 more",
+      confirmPassword: "tr0ub4dor & 3 more",
+    };
+    const keys = "🔑".repeat(15);
+
+    const good = changePasswordErrors(form);
+    const allBad = changePasswordErrors({
+      currentPassword: "",
+      newPassword: "p".repeat(14),
+      confirmPassword: "something else entirely",
+    });
+    const mismatch = changePasswordErrors({
+      ...form,
+      confirmPassword: "tr0ub4dor & 3 mor",
+    });
+    const emoji = changePasswordErrors({
+      ...form,
+      newPassword: keys,
+      confirmPassword: keys,
+    });
+
+    expect(good).toEqual({});
+    expect(allBad).toEqual({
+      currentPassword: "Enter your current password.",
+      newPassword: passwordMessage,
+      confirmPassword: "The new passwords do not match.",
+    });
+    expect(mismatch).toEqual({
+      confirmPassword: "The new passwords do not match.",
+    });
+    expect(emoji).toEqual({});
   });
 });
