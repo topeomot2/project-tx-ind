@@ -25,6 +25,7 @@
     "mutation:targets": "node packages/checks/src/cli/mutation-targets.ts",
     "spec:approved": "node packages/checks/src/cli/spec-approved.ts",
     "spec:record": "node packages/checks/src/cli/spec-record.ts",
+    "spec:lint": "node packages/checks/src/cli/spec-lint.ts",
     "red:record": "node packages/checks/src/cli/red-record.ts",
     "hooks:check-edit": "node packages/checks/src/cli/hooks/check-edit.ts",
     "hooks:check-commit": "node packages/checks/src/cli/hooks/check-commit.ts",

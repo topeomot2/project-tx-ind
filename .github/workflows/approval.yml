@@ -1,9 +1,10 @@
 name: Approval
 
 # The owner approves a spec issue by adding the "approved" label. This
-# workflow (1) records the issue body that was approved, as a comment from
+# workflow (1) checks the issue's shape (pnpm spec:lint), and stops if it
+# fails; (2) records the issue body that was approved, as a comment from
 # the builder app, so pnpm check:spec-matches-issue can tell if the issue
-# changes later; and (2) when FACTORY_ENABLED is true, runs the planner
+# changes later; and (3) when FACTORY_ENABLED is true, runs the planner
 # (the write-specs skill) to open the draft spec PR. Issue events run this
 # file from main only, so a branch cannot change what it does.
 on:
@@ -36,6 +37,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Only an approver's label counts (factory.json "approvers").
       - run: pnpm spec:approved ${{ github.event.issue.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # A badly shaped issue would only fail later, in planning or in the
+      # spec PR's checks; spec-lint.yml comments on what to fix.
+      - run: pnpm spec:lint ${{ github.event.issue.number }}
         env:
           GH_TOKEN: ${{ github.token }}
       - id: builder

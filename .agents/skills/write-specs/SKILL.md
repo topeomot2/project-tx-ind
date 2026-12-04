@@ -36,8 +36,10 @@ paths, and their pull requests need a human review.
    approved contract.
 3. **Stop for approval.** Open a spec issue from
    `.github/ISSUE_TEMPLATE/spec.md` holding the spec and its contracts,
-   and stop. The owner discusses it and approves it by adding the
-   `approved` label. Never add or remove that label yourself. When told to
+   and stop. Check the body first with `pnpm spec:lint --body-file <file>`
+   and fix every problem: each requirement is a heading
+   (`### SHOP-1: ...`), and contracts are code blocks or `None.`. The
+   owner discusses it and approves it by adding the `approved` label. Never add or remove that label yourself. When told to
    continue, run `pnpm spec:approved <issue>`; if it fails, stop again.
    Then add `issue: <n>` to the spec's header and set `status: approved`
    (or remove `[draft]` from the new requirements). Do not write tests

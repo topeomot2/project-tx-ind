@@ -47,6 +47,7 @@ pnpm check:spec-matches-issue  # a spec PR says what its issue approved (needs g
 pnpm check:owner-review # which ownerReview rules (factory.json) this branch matches
 pnpm mutation:targets   # the changed files Stryker mutates on this branch
 pnpm spec:record <n>    # the approval record for spec issue <n> (needs gh)
+pnpm spec:lint <n>      # spec issue <n> has the shape planning reads (needs gh)
 pnpm red:record         # implementation: record that the new tests fail
 pnpm check:red          # the red proof holds: re-run before the code, tests fail
 pnpm test:mutation      # Stryker mutation testing (slow; nightly in CI)
