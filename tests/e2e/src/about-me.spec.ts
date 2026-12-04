@@ -356,6 +356,10 @@ test("ABOUT-11: the About Me field checks its length before sending", async ({
   await page.getByRole("textbox", { name: "About me" }).fill("a".repeat(1001));
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText(message)).toBeVisible();
+  // The message is tied to the About me field, not just shown on the page.
+  await expect(
+    page.getByRole("textbox", { name: "About me" }),
+  ).toHaveAccessibleDescription(message);
   await expect(page).toHaveURL(/\/register$/);
   expect(sent).toEqual([]);
   expect((await logIn(page.request, unsent)).status()).toBe(401);
@@ -369,6 +373,7 @@ test("ABOUT-11: the About Me field checks its length before sending", async ({
   await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByText(message)).toBeVisible();
+  await expect(box).toHaveAccessibleDescription(message);
   await expect(page).toHaveURL(/\/personal-details$/);
   expect(sent).toEqual([]);
   await openAboutMe(page);
