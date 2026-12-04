@@ -308,7 +308,10 @@ jobs:
             --jq "[.[] | select(.user.login == \"$reviewer\")] | last | .body // \"\"" \
             > "$RUNNER_TEMP/review.md"
           echo "Findings: $(wc -c < "$RUNNER_TEMP/review.md") bytes"
+      - name: Remember where the implementer starts
+        run: echo "START_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Implementer agent
+        id: implementer
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -327,6 +330,25 @@ jobs:
             --max-turns 120
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git:*),Bash(node:*),Bash(docker:*)"
             --disallowedTools "Bash(git push:*),Bash(gh:*)"
+      - name: The rework changed something
+        # A rework that commits nothing means the agent stopped, usually
+        # with a change request for a locked test, spec or contract. Fail,
+        # so "Hand over to a human" labels the PR needs-human, and put the
+        # agent's report in the job summary.
+        if: needs.gate.outputs.mode == 'code'
+        env:
+          EXECUTION_FILE: ${{ steps.implementer.outputs.execution_file }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$START_SHA" ]; then
+            exit 0
+          fi
+          {
+            echo "## The implementer committed nothing"
+            echo
+            jq -r '[.[] | select(.type == "result") | .result // empty] | last // "No report found."' "$EXECUTION_FILE" 2>/dev/null || echo "No report found."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::the implementer committed nothing on a rework; its report is in the job summary"
+          exit 1
       - name: Done holds
         run: |
           test -z "$(git status --porcelain)" || { echo "::error::uncommitted changes left"; git status --short; exit 1; }
