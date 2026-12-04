@@ -1,7 +1,7 @@
 ---
 id: WAPP
 status: approved
-issue: 41
+issue: 46
 contracts: []
 ---
 
@@ -13,17 +13,23 @@ Where it lives: `apps/web`
 
 The React app that shows the pages in `specs/product/web.md` and
 `specs/product/about-me.md`, in the light or dark theme of
-`specs/product/theme.md`. Vite builds
+`specs/product/theme.md`, with the menu of pages of
+`specs/product/navigation.md`. Vite builds
 it into static files that any static host can serve. It calls the api at
 `VITE_API_URL`, which may be another origin (`specs/product/web-access.md`). The pages
 are checked by the E2E tests for that spec; the logic behind them lives in
 four small modules with their own specs: `web-client.md` (talks to the
 api), `web-session.md` (keeps the session), `web-forms.md` (checks the
 forms) and `web-theme.md` (keeps the theme choice). Every page is shown
-under a `<header>` holding the select "Theme" (`specs/product/theme.md`);
-the `prefers-color-scheme` media query in the CSS shows the "System"
-theme, and `src/main.tsx` sets a chosen theme as `data-theme` before the
-first render.
+under a `<header>` holding the menu (`<nav aria-label="Main">`,
+`specs/product/navigation.md`) and then the select "Theme"
+(`specs/product/theme.md`); the `prefers-color-scheme` media query in the
+CSS shows the "System" theme, and `src/main.tsx` sets a chosen theme as
+`data-theme` before the first render. The app builds the menu from the
+current path and `session.token()`, read on every render, so it changes
+as soon as logging in or out moves to another page. The welcome page no
+longer has its own list of links, and the log in, register and verify
+email pages no longer link to each other: the menu holds those links.
 
 ## Interface
 
