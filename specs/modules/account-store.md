@@ -1,13 +1,14 @@
 ---
 id: STORE
 status: approved
-issue: 15
+issue: 27
 contracts: []
 ---
 
 # Postgres account store
 
-Where it lives: `apps/api/src/account-store.ts`
+Where it lives: `apps/api/src/account-store.ts`, `apps/api/src/migrations.ts`,
+and the table definitions in `apps/api/migrations/`
 
 ## Purpose
 
@@ -25,11 +26,19 @@ Everything a caller must know to use this module. Tests use only this.
 | Export                       | Kind     | Summary                                                                             |
 | ---------------------------- | -------- | ----------------------------------------------------------------------------------- |
 | `createPostgresAccountStore` | function | `createPostgresAccountStore(url)`: an `AccountStore` plus `migrate()` and `close()` |
+| `migrationOrder`             | function | The `.sql` file names of a folder listing, in the order they run                    |
 
 - `migrate()`: creates the tables if they are missing, and adds the
   `email_verified` column (default `false`) and the `about_me` column
   (text, default `''`) to an older `users` table. Safe to run
   more than once, and at every start.
+
+`migrate()` runs each `.sql` file in `apps/api/migrations/`, in name order,
+at every start. Each file is safe to run more than once
+(`create table if not exists`, `add column if not exists`), so there is no
+table of applied migrations. A new table or column is a new file with the
+next number. `migrationOrder` is in `apps/api/src/migrations.ts`.
+
 - `close()`: closes all connections.
 - Every `AccountStore` method behaves as `accounts.md` says.
 
@@ -122,6 +131,25 @@ each other.
 - **Input:** `findAboutMe(<a new UUID>)`
 - **Expected:** `undefined`
 
+### STORE-12: Migration files run in name order
+
+- **Input:** the names `0002_b.sql`, `README.md`, `0001_a.sql`, `0010_c.sql`
+- **Expected:** `0001_a.sql`, `0002_b.sql`, `0010_c.sql`; names that do not end in `.sql` are left out
+
+### STORE-13: Migrate on an empty database creates the tables as before
+
+- **Input:** a database with no tables; `migrate()`
+- **Expected:** a `users` table with columns `id`, `name`, `email`, `password_hash`, `token_version`, `email_verified`, `about_me`, and an `email_verifications` table with `token_hash`, `user_id`, `expires_at`; STORE-1 to STORE-11 still pass
+
+### STORE-14: Migrate upgrades an older users table
+
+- **Input:** a `users` table with only `id`, `name`, `email`, `password_hash`, `token_version`, holding one user; `migrate()`, then find that user
+- **Expected:** the user has `emailVerified: false` and About Me `""`
+
+## Safeguards
+
+- No `create table`, `alter table` or `add column` is left in `apps/api/src/`: review checks it by hand, and the Owner review `database` rule now matches `apps/*/migrations/**` by path.
+
 ## Invariants
 
 - None yet.
@@ -130,3 +158,6 @@ each other.
 
 - None. `migrate()` with `create table if not exists`, run by `server.ts`
   at start, agreed by Temitope on 2026-11-27.
+- None for issue #27. Following the plan's recommendation: keep idempotent
+  files run at every start, as `migrate()` does today, rather than add a
+  migration tool or a table of applied migrations.

@@ -184,4 +184,10 @@ describe("Postgres account store", () => {
 
     expect(found).toBeUndefined();
   });
+
+  it.todo(
+    "STORE-13: migrate on an empty database creates the tables as before",
+  );
+
+  it.todo("STORE-14: migrate upgrades an older users table");
 });
