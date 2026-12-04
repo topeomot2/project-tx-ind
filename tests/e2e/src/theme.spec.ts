@@ -67,11 +67,20 @@ interface Painted {
   backgrounds: Rgba[];
 }
 
+interface Border {
+  side: string;
+  /** Drawn at all: a width above zero and a style other than none or hidden. */
+  painted: boolean;
+  colour: Rgba;
+}
+
 interface Measured extends Painted {
   what: string;
+  /** The element's whole text, to find the messages the spec names. */
+  content: string;
   text: Rgba;
-  /** For inputs, textareas, selects and buttons. */
-  border: Rgba | undefined;
+  /** Every edge, for inputs, textareas, selects and buttons. */
+  borders: Border[] | undefined;
 }
 
 interface Snapshot {
@@ -151,8 +160,24 @@ async function snapshot(page: Page, withElements: boolean): Promise<Snapshot> {
               what: `<${element.tagName.toLowerCase()}> ${element.textContent
                 .trim()
                 .slice(0, 40)}`,
+              content: element.textContent.trim(),
               text: rgba(style.color),
-              border: control ? rgba(style.borderTopColor) : undefined,
+              borders: control
+                ? ["top", "right", "bottom", "left"].map((side) => {
+                    const width = Number.parseFloat(
+                      style.getPropertyValue(`border-${side}-width`),
+                    );
+                    const line = style.getPropertyValue(`border-${side}-style`);
+                    return {
+                      side,
+                      painted:
+                        width > 0 && line !== "none" && line !== "hidden",
+                      colour: rgba(
+                        style.getPropertyValue(`border-${side}-color`),
+                      ),
+                    };
+                  })
+                : undefined,
               ...painted(element),
             };
           })
@@ -217,31 +242,59 @@ async function expectTheme(page: Page, theme: "light" | "dark") {
   await expect.poll(() => pageTheme(page)).toBe(theme);
 }
 
-/** Every text and border on the page that is below the spec's contrast. */
-async function unreadable(page: Page, where: string): Promise<string[]> {
+/**
+ * Every text and border on the page that is below the spec's contrast, and
+ * every expected message that was not measured.
+ */
+async function unreadable(
+  page: Page,
+  where: string,
+  messages: readonly string[] = [],
+): Promise<string[]> {
   const { body, elements } = await snapshot(page, true);
   const pageBackground = behind(body);
-  return elements.flatMap((element) => {
-    const background = behind(element);
-    const text = contrast(over(element.text, background), background);
-    const problems: string[] = [];
-    if (text < 4.5) {
-      problems.push(`${where}: ${element.what}: text ${text.toFixed(2)}:1`);
-    }
-    if (element.border !== undefined) {
-      const border = contrast(
-        over(element.border, pageBackground),
-        pageBackground,
-      );
-      if (border < 3) {
-        problems.push(
-          `${where}: ${element.what}: border ${border.toFixed(2)}:1`,
-        );
+  const missing = messages
+    .filter((message) => !elements.some((e) => e.content === message))
+    .map((message) => `${where}: "${message}" was not measured`);
+  return missing.concat(
+    elements.flatMap((element) => {
+      const background = behind(element);
+      const text = contrast(over(element.text, background), background);
+      const problems: string[] = [];
+      if (text < 4.5) {
+        problems.push(`${where}: ${element.what}: text ${text.toFixed(2)}:1`);
       }
-    }
-    return problems;
-  });
+      for (const edge of element.borders ?? []) {
+        if (!edge.painted) {
+          problems.push(`${where}: ${element.what}: no ${edge.side} border`);
+          continue;
+        }
+        const border = contrast(
+          over(edge.colour, pageBackground),
+          pageBackground,
+        );
+        if (border < 3) {
+          problems.push(
+            `${where}: ${element.what}: ${edge.side} border ${border.toFixed(2)}:1`,
+          );
+        }
+      }
+      return problems;
+    }),
+  );
 }
+
+/** The field messages of WEB-3 and WEB-16. */
+const registerMessages = [
+  "Enter a name of 1 to 100 characters.",
+  "Enter a valid email address.",
+  "A password has 15 to 128 characters.",
+] as const;
+const changePasswordMessages = [
+  "Enter your current password.",
+  "A password has 15 to 128 characters.",
+  "The new passwords do not match.",
+] as const;
 
 const general = "Something went wrong. Try again.";
 
@@ -254,9 +307,9 @@ async function unreadableIn(
   const context = await browser.newContext();
   const page = await context.newPage();
   const found: string[] = [];
-  const check = async (where: string) => {
+  const check = async (where: string, messages: readonly string[] = []) => {
     await expectTheme(page, theme === "Dark" ? "dark" : "light");
-    found.push(...(await unreadable(page, `${theme} ${where}`)));
+    found.push(...(await unreadable(page, `${theme} ${where}`, messages)));
   };
 
   await page.goto("/register");
@@ -269,8 +322,10 @@ async function unreadableIn(
   await page.getByLabel("Email").fill("ada");
   await page.getByLabel("Password").fill("p".repeat(14));
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Enter a valid email address.")).toBeVisible();
-  await check("/register with field messages");
+  for (const message of registerMessages) {
+    await expect(page.getByText(message, { exact: true })).toBeVisible();
+  }
+  await check("/register with field messages", registerMessages);
 
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
@@ -317,8 +372,10 @@ async function unreadableIn(
     .getByLabel("Confirm new password", { exact: true })
     .fill("something else entirely");
   await page.getByRole("button", { name: "Change password" }).click();
-  await expect(page.getByText("The new passwords do not match.")).toBeVisible();
-  await check("/change-password with field messages");
+  for (const message of changePasswordMessages) {
+    await expect(page.getByText(message, { exact: true })).toBeVisible();
+  }
+  await check("/change-password with field messages", changePasswordMessages);
 
   await context.close();
   return found;
