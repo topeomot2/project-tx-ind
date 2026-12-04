@@ -96,5 +96,81 @@ describe("api client About Me calls", () => {
 });
 
 describe("api client change password", () => {
-  it.todo("WCL-17: unexpected answers throw for change password");
+  it("WCL-17: unexpected answers throw for change password", async () => {
+    const isObject = (value: unknown): value is Record<string, unknown> =>
+      typeof value === "object" && value !== null && !Array.isArray(value);
+    const jwt =
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJlLXRoYXQtaXMtbG9uZw";
+    const expiresAt = "2026-11-28T12:00:00.000Z";
+    const known = ["invalid_credentials", "unauthenticated"];
+
+    // A status not in the changePassword row: 200, 400 and 401 are.
+    const otherStatus = fc
+      .integer({ min: 200, max: 599 })
+      .filter((status) => ![200, 400, 401].includes(status))
+      .map((status) => ({
+        status,
+        json: [204, 205, 304].includes(status)
+          ? undefined
+          : { code: "internal_error", message: "Something went wrong." },
+      }));
+    // A 401 whose body is not an ApiError with one of the two codes.
+    const otherCode = fc
+      .stringMatching(/^[a-z][a-z0-9_]{0,30}$/)
+      .filter((code) => !known.includes(code))
+      .map((code) => ({ code, message: "No." }));
+    const notApiError = fc.oneof(
+      fc.constant(undefined),
+      fc.constantFrom(...known).map((code) => ({ code })),
+      fc.constantFrom(...known).map((code) => ({ code, message: "" })),
+      fc
+        .jsonValue()
+        .filter(
+          (body) =>
+            !(
+              isObject(body) &&
+              typeof body["code"] === "string" &&
+              known.includes(body["code"])
+            ),
+        ),
+    );
+    const bad401 = fc
+      .oneof(otherCode, notApiError)
+      .map((json) => ({ status: 401, json }));
+    // A 200 whose body is not a Session.
+    const notSession = fc.oneof(
+      fc.constant(undefined),
+      fc.constant({ token: "x", expiresAt }),
+      fc.constant({ token: jwt, expiresAt: "tomorrow" }),
+      fc.constant({ token: jwt }),
+      fc.constant({ expiresAt }),
+      fc.constant({ token: jwt, expiresAt, extra: 1 }),
+      fc
+        .jsonValue()
+        .filter(
+          (body) => !(isObject(body) && "token" in body && "expiresAt" in body),
+        ),
+    );
+    const bad200 = notSession.map((json) => ({ status: 200, json }));
+
+    await fc.assert(
+      fc.asyncProperty(fc.oneof(otherStatus, bad401, bad200), async (reply) => {
+        const fake = fakeFetch(reply);
+        const client = createApiClient({
+          baseUrl: "/api",
+          fetch: fake.fetch,
+        });
+
+        await expect(
+          (async () =>
+            client.changePassword("T", {
+              currentPassword: "correct horse battery",
+              newPassword: "tr0ub4dor & 3 more",
+            }))(),
+        ).rejects.toThrow(Error);
+        // The request went out; the answer is what was unexpected.
+        expect(fake.sent).toHaveLength(1);
+      }),
+    );
+  });
 });

@@ -226,5 +226,34 @@ describe("api client", () => {
 });
 
 describe("api client change password", () => {
-  it.todo("WCL-16: change password sends the body and the token");
+  it("WCL-16: change password sends the body and the token", async () => {
+    const body = {
+      currentPassword: "correct horse battery",
+      newPassword: "tr0ub4dor & 3 more",
+    };
+    const { client, sent } = setup(
+      { status: 200, json: session },
+      { status: 401, json: { code: "invalid_credentials", message: "Wrong." } },
+      { status: 401, json: { code: "unauthenticated", message: "No." } },
+      { status: 400, json: { code: "validation_failed", message: "Bad." } },
+    );
+
+    const changed = await client.changePassword("T", body);
+    const wrong = await client.changePassword("T", body);
+    const refused = await client.changePassword("T", body);
+    const invalid = await client.changePassword("T", body);
+
+    expect(changed).toEqual({ ok: true, value: session });
+    expect(wrong).toEqual({ ok: false, code: "invalid_credentials" });
+    expect(refused).toEqual({ ok: false, code: "unauthenticated" });
+    expect(invalid).toEqual({ ok: false, code: "validation_failed" });
+    expect(sent).toHaveLength(4);
+    expect(sent[0]).toMatchObject({
+      method: "PUT",
+      url: "/api/users/me/password",
+    });
+    expect(sent[0]?.headers["content-type"]).toBe("application/json");
+    expect(sent[0]?.headers["authorization"]).toBe("Bearer T");
+    expect(JSON.parse(sent[0]?.body ?? "")).toEqual(body);
+  });
 });

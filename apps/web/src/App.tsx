@@ -1,6 +1,7 @@
 import type { ApiClient } from "./client.ts";
 import { usePath } from "./navigation.ts";
 import { AboutMePage } from "./pages/AboutMePage.tsx";
+import { ChangePasswordPage } from "./pages/ChangePasswordPage.tsx";
 import { LogInPage } from "./pages/LogInPage.tsx";
 import { PersonalDetailsPage } from "./pages/PersonalDetailsPage.tsx";
 import { RegisterPage } from "./pages/RegisterPage.tsx";
@@ -28,6 +29,8 @@ export function App({ client, session }: AppProps) {
         <AboutMePage client={client} session={session} />
       ) : path === "/personal-details" ? (
         <PersonalDetailsPage client={client} session={session} />
+      ) : path === "/change-password" ? (
+        <ChangePasswordPage client={client} session={session} />
       ) : (
         <WelcomePage client={client} session={session} />
       )}
