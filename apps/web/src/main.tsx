@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { createApiClient } from "./client.ts";
 import { createSessionStore } from "./session.ts";
-import { createThemeStore, resolveTheme } from "./theme.ts";
+import { createThemeStore } from "./theme.ts";
 import "./styles.css";
 
 // specs/modules/web.md: the api's base URL is set at build time.
@@ -21,20 +21,19 @@ const session = createSessionStore({
   now: () => new Date(),
 });
 
-// specs/product/theme.md: apply the kept theme before React renders, and
-// follow the system setting as it changes. Before this runs, CSS alone
-// follows the system setting.
+// specs/product/theme.md: CSS alone (prefers-color-scheme) shows the
+// "System" theme and follows it as it changes. A chosen theme is applied
+// as data-theme before React renders; "System" clears it.
 const theme = createThemeStore({ storage: localStorage });
-const systemPrefersDark = matchMedia("(prefers-color-scheme: dark)");
 let themeChoice = theme.choice();
 function applyTheme() {
-  document.documentElement.dataset["theme"] = resolveTheme(
-    themeChoice,
-    systemPrefersDark.matches,
-  );
+  if (themeChoice === "system") {
+    delete document.documentElement.dataset["theme"];
+  } else {
+    document.documentElement.dataset["theme"] = themeChoice;
+  }
 }
 applyTheme();
-systemPrefersDark.addEventListener("change", applyTheme);
 
 const root = document.getElementById("root");
 if (root === null) {

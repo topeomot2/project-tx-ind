@@ -1,7 +1,7 @@
 /*
  * specs/product/theme.md. The system setting picks the theme with CSS
- * alone; src/main.tsx then sets data-theme on the root element, which
- * wins. Every colour is light-dark(light, dark).
+ * alone; for a chosen theme, src/main.tsx sets data-theme on the root
+ * element, which wins. Every colour is light-dark(light, dark).
  */
 :root {
   color-scheme: light;
