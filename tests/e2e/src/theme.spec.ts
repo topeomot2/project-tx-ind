@@ -117,23 +117,6 @@ async function snapshot(page: Page, withElements: boolean): Promise<Snapshot> {
     document.documentElement.append(probe);
     const canvasColour = rgba(getComputedStyle(probe).backgroundColor);
     probe.remove();
-    // CSS opacity multiplies down the tree; a colour is drawn with the
-    // opacity of its element times that of every ancestor.
-    const opacity = (element: Element): number => {
-      let product = 1;
-      for (
-        let at: Element | null = element;
-        at !== null;
-        at = at.parentElement
-      ) {
-        product *= Number.parseFloat(getComputedStyle(at).opacity);
-      }
-      return product;
-    };
-    const faded = (
-      [r, g, b, a]: [number, number, number, number],
-      by: number,
-    ): [number, number, number, number] => [r, g, b, a * by];
     const painted = (element: Element) => {
       const chain: Element[] = [];
       for (
@@ -146,9 +129,7 @@ async function snapshot(page: Page, withElements: boolean): Promise<Snapshot> {
       return {
         backgrounds: [
           canvasColour,
-          ...chain.map((at) =>
-            faded(rgba(getComputedStyle(at).backgroundColor), opacity(at)),
-          ),
+          ...chain.map((at) => rgba(getComputedStyle(at).backgroundColor)),
         ],
       };
     };
@@ -180,7 +161,7 @@ async function snapshot(page: Page, withElements: boolean): Promise<Snapshot> {
                 .trim()
                 .slice(0, 40)}`,
               content: element.textContent.trim(),
-              text: faded(rgba(style.color), opacity(element)),
+              text: rgba(style.color),
               borders: control
                 ? ["top", "right", "bottom", "left"].map((side) => {
                     const width = Number.parseFloat(
@@ -191,9 +172,8 @@ async function snapshot(page: Page, withElements: boolean): Promise<Snapshot> {
                       side,
                       painted:
                         width > 0 && line !== "none" && line !== "hidden",
-                      colour: faded(
-                        rgba(style.getPropertyValue(`border-${side}-color`)),
-                        opacity(element),
+                      colour: rgba(
+                        style.getPropertyValue(`border-${side}-color`),
                       ),
                     };
                   })
