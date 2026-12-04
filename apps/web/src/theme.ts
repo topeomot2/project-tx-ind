@@ -19,14 +19,45 @@ export interface ThemeStoreDeps {
   storage: ThemeStorage;
 }
 
-export const createThemeStore: (deps: ThemeStoreDeps) => ThemeStore = () => {
-  throw new Error("NotImplemented");
-};
+const key = "theme";
+
+export function createThemeStore({ storage }: ThemeStoreDeps): ThemeStore {
+  return {
+    choice() {
+      try {
+        const kept = storage.getItem(key);
+        if (kept === "light" || kept === "dark") {
+          return kept;
+        }
+        if (kept !== null) {
+          storage.removeItem(key);
+        }
+      } catch {
+        // Storage is blocked: nothing is kept.
+      }
+      return "system";
+    },
+    choose(choice) {
+      try {
+        if (choice === "system") {
+          storage.removeItem(key);
+        } else {
+          storage.setItem(key, choice);
+        }
+      } catch {
+        // Storage is blocked: the choice is not kept.
+      }
+    },
+  };
+}
 
 /** The theme to show for a choice and the system setting. */
-export const resolveTheme: (
+export function resolveTheme(
   choice: ThemeChoice,
   systemPrefersDark: boolean,
-) => Theme = () => {
-  throw new Error("NotImplemented");
-};
+): Theme {
+  if (choice === "system") {
+    return systemPrefersDark ? "dark" : "light";
+  }
+  return choice;
+}
