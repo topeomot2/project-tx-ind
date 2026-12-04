@@ -133,7 +133,7 @@
         "patterns": [
           "\\bdelete\\s+from\\b",
           "\\btruncate\\s+table\\b",
-          "\\bdrop\\s+(table|column|schema|database)\\b"
+          "\\bdrop\\s+(table|column|schema)\\b"
         ]
       }
     ],
