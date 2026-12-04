@@ -5,6 +5,7 @@
  * The `.sql` file names of a folder listing, in the order they run (name
  * order). Names that do not end in `.sql` are left out.
  */
-export const migrationOrder: (names: readonly string[]) => string[] = () => {
-  throw new Error("NotImplemented");
-};
+export const migrationOrder: (names: readonly string[]) => string[] = (names) =>
+  names
+    .filter((name) => name.endsWith(".sql"))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
