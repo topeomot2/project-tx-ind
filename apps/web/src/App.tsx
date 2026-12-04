@@ -8,32 +8,42 @@ import { RegisterPage } from "./pages/RegisterPage.tsx";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage.tsx";
 import { WelcomePage } from "./pages/WelcomePage.tsx";
 import type { SessionStore } from "./session.ts";
+import type { ThemeChoice } from "./theme.ts";
+import { ThemeSelect } from "./ThemeSelect.tsx";
 
 export interface AppProps {
   client: ApiClient;
   session: SessionStore;
+  /** The theme choice when the app starts. */
+  themeChoice: ThemeChoice;
+  onThemeChoice: (choice: ThemeChoice) => void;
 }
 
 /** The pages of specs/product/web.md and about-me.md, by path. */
-export function App({ client, session }: AppProps) {
+export function App({ client, session, themeChoice, onThemeChoice }: AppProps) {
   const path = usePath();
   return (
-    <main>
-      {path === "/register" ? (
-        <RegisterPage client={client} />
-      ) : path === "/verify-email" ? (
-        <VerifyEmailPage client={client} />
-      ) : path === "/login" ? (
-        <LogInPage client={client} session={session} />
-      ) : path === "/about-me" ? (
-        <AboutMePage client={client} session={session} />
-      ) : path === "/personal-details" ? (
-        <PersonalDetailsPage client={client} session={session} />
-      ) : path === "/change-password" ? (
-        <ChangePasswordPage client={client} session={session} />
-      ) : (
-        <WelcomePage client={client} session={session} />
-      )}
-    </main>
+    <>
+      <header>
+        <ThemeSelect initial={themeChoice} onChoose={onThemeChoice} />
+      </header>
+      <main>
+        {path === "/register" ? (
+          <RegisterPage client={client} />
+        ) : path === "/verify-email" ? (
+          <VerifyEmailPage client={client} />
+        ) : path === "/login" ? (
+          <LogInPage client={client} session={session} />
+        ) : path === "/about-me" ? (
+          <AboutMePage client={client} session={session} />
+        ) : path === "/personal-details" ? (
+          <PersonalDetailsPage client={client} session={session} />
+        ) : path === "/change-password" ? (
+          <ChangePasswordPage client={client} session={session} />
+        ) : (
+          <WelcomePage client={client} session={session} />
+        )}
+      </main>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 ---
 id: WEB
 status: approved
-issue: 35
+issue: 41
 contracts:
   [
     ApiError,
@@ -182,7 +182,8 @@ The tracer bullet.
 ## Out of scope
 
 - Password reset, email verification, "remember me" choices.
-- Styling beyond a plain, readable form.
+- Styling beyond a plain, readable form. Colours and the light and dark
+  themes are in `specs/product/theme.md`.
 - Hosting the built web app; any static host works (see `web.md`).
 
 ## Safeguards
