@@ -34,6 +34,12 @@ into `spec/<topic>`, not `main` (`AGENTS.md`, "Branches"). Describe it as
 `Part of #<n>` for the spec issue; the spec PR closes the issue. CI fails the
 pull request if it changes a locked path (`pnpm check:locks`).
 
+The work has two stages. One agent may run both, one after the other. In
+CI, a tester runs `tests` and a separate implementer, which never sees the
+tester's reasoning, runs `code` (see "Running in CI").
+
+### Stage `tests`
+
 1. **Write the tests.** Turn every todo into a real test, keeping its
    title, following `tdd-contracts` ("What makes a good test"). Expected
    values come from the spec, never from code. Write no production code:
@@ -46,6 +52,12 @@ pull request if it changes a locked path (`pnpm check:locks`).
    `pnpm check:red` re-runs the tests at the commit it names and fails the
    PR without it. Run integration and E2E tests too, and confirm they
    fail; say so in the report (CI does not re-run them before the code).
+
+The stage ends when the red proof is committed and `pnpm check:red`
+passes.
+
+### Stage `code`
+
 3. Take the lowest requirement ID still failing.
 4. Write the **least code** that makes its test pass, but correct for
    **every** valid input the contract allows, not only the values in the
@@ -61,7 +73,30 @@ pull request if it changes a locked path (`pnpm check:locks`).
    commit.
 7. Repeat from 3 until every test is green. Then run `pnpm check:red`.
 
+The stage ends when `pnpm hooks:done` passes.
+
 Do not refactor along the way; cleanup happens in review.
+
+## Running in CI
+
+`.github/workflows/build.yml` runs this skill once the draft spec PR is
+green. Nobody is there to answer questions, and the workflow, not you,
+pushes the branch and opens or updates the PR.
+
+- The prompt names the stage, the topic and the spec issue. Do only that
+  stage. Work on the `impl/<topic>` branch already checked out, commit as
+  you go, and do not push, open PRs or change labels.
+- **Tests stage:** the Stop hook runs "done" without the unit tests
+  (`FACTORY_STAGE=tests`), because they fail on purpose. Stop once the red
+  proof is committed.
+- **Code stage:** the tests and red proof are already committed. If the
+  prompt includes review findings, fix each one in the code; a finding
+  that asks you to change a test, spec or contract is a change request,
+  not something to do.
+- If a test, todo or spec looks wrong, or "done" still fails after three
+  tries, stop and write the change request or the failures as your last
+  message. The workflow posts it and labels the PR `needs-human`.
+- Never add or remove the `approved` label, approve or merge.
 
 ## Report
 

@@ -1,7 +1,7 @@
 ---
 id: CHK
 status: approved
-issue: 23
+issue: 26
 contracts: []
 ---
 
@@ -64,6 +64,14 @@ Everything a caller must know to use this module. Tests use only this.
 | `recordedBodyHash`        | function | The issue body hash recorded when the owner approved it                    |
 | `bodyHash`                | function | The hash the approval workflow records for an issue body                   |
 | `approvalCurrentProblems` | function | Whether the issue still says what was approved                             |
+| `ownerReviewRules`        | function | The `ownerReview` rules in factory.json, or what is wrong with them        |
+| `parseDiff`               | function | The files of a diff, with their added lines and line counts                |
+| `ruleMatches`             | function | Rules that cover a changed file by path or an added line by pattern        |
+| `sizeMatch`               | function | The `size` match when a change has too many files or lines                 |
+| `linkedIssues`            | function | Issues a PR description names with "Closes #n" or "Part of #n"             |
+| `labelMatch`              | function | The `label` match when the PR or its issue has `owner-review`              |
+| `ownerReviewComment`      | function | The comment that lists each matched rule                                   |
+| `mutationTargets`         | function | Changed files each package's Stryker config mutates                        |
 
 CLIs, run from the repo root: `pnpm check:spec-ids`, `pnpm check:locks`,
 `pnpm check:todos`, `pnpm check:red`, and `pnpm red:record`, which writes
@@ -85,6 +93,12 @@ branches it reports nothing. `pnpm spec:record <issue>` prints the
 approval record that `.github/workflows/approval.yml` posts as the
 builder app. `lefthook.yml` runs them as git hooks; `.claude/settings.json`
 runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
+`doneSteps` takes an optional stage, `all` (the default) or `tests`; the
+hooks read it from `FACTORY_STAGE`, which only the build workflow sets.
+`pnpm check:owner-review` lists the `ownerReview` rules a PR matches
+(CHK-48 to CHK-55) and writes `reports/owner-review.md` and `.json`; it
+fails only when the rules are not valid. `pnpm mutation:targets` prints
+the changed files to mutate, per package (CHK-56).
 
 ### Error modes
 
@@ -99,6 +113,12 @@ runs them through `src/cli/hooks/claude.ts` as Claude Code hooks.
   requests). Default: the current git branch.
 - `PR_DRAFT`: `true` when the pull request is a draft (set by CI).
   Default: not a draft.
+- `FACTORY_STAGE`: `tests` while the tester agent runs (set by
+  `build.yml`). Default: all of "done".
+- `DIFF_RANGE`, `PR_BODY`, `PR_LABELS`: what `pnpm check:owner-review`
+  compares (default `<BASE_REF>...HEAD`), the PR description, and its
+  labels, comma-separated (set by `owner-review.yml`).
+- Owner review rules come from `factory.json` (`ownerReview`).
 - Approvers come from `factory.json` (`approvers`).
 - The builder app, whose comments carry approval records, comes from
   `factory.json` (`agents.builder`).
@@ -458,6 +478,65 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
 - **Expected:** no problems; one problem saying the issue changed after approval and the owner must remove and add the `approved` label again; one problem saying no approval was recorded
 - **Why:** an edit after the label would otherwise let a spec drift from what the owner approved.
 
+### CHK-48: Reads the owner review rules from factory.json
+
+- **Input:** `ownerReview` with one rule `{ "name": "database", "paths": ["apps/*/migrations/**"], "patterns": ["\\bcreate\\s+table\\b"] }` and `"size": { "files": 40, "lines": 1500 }`; the same with a rule `data` whose pattern `delete (from` is not a valid regular expression; a factory.json with no `ownerReview`
+- **Expected:** one rule with its name, paths and patterns (patterns ignore case, so `CREATE TABLE users` matches) and the size limits; one problem naming rule `data` and its pattern; one problem saying `ownerReview` is missing
+
+### CHK-49: Reads the files and added lines of a diff
+
+- **Input:** a `git diff` with a changed file (a context line, one removed line, two added lines in a hunk starting at new line 10), a new file, a deleted file with two lines, and a renamed file with no content change
+- **Expected:** four files: the changed file with its added lines at lines 11 and 12 (without the `+`), 2 added and 1 removed; the new file with its one line; the deleted file by its old path, 0 added and 2 removed; the renamed file by its new path with nothing added or removed
+
+### CHK-50: A rule matches a changed file by path
+
+- **Input:** rule `database` with paths `apps/*/migrations/**`; changed files `apps/api/migrations/0001_users.sql` and `apps/api/src/app.ts`
+- **Expected:** one match: `database` on `apps/api/migrations/0001_users.sql`
+- **Why:** a rule matches when one of its paths covers a changed file, or one of its patterns is in an added line.
+
+### CHK-51: A rule matches an added line by pattern, never a removed one
+
+- **Input:** rule `data` with pattern `\bdelete\s+from\b`; a file that adds `DELETE FROM users;` at line 12; a file that only removes a line
+- **Expected:** one match: `data` on the first file, line 12, with the line's text trimmed
+
+### CHK-52: Large changes match the size rule
+
+- **Input:** limits 40 files and 1,500 lines; 41 files; 40 files with 1,500 added and removed lines in all; 10 files with 1,501 lines
+- **Expected:** a `size` match saying `41 files (more than 40)`; no match; a `size` match saying `1501 lines (more than 1500)`
+
+### CHK-53: Reads the issues a PR description names
+
+- **Input:** `Closes #12`, `Part of #15, see #20`; a description naming no issue
+- **Expected:** `12` and `15` (a plain `#20` does not count); nothing
+
+### CHK-54: The owner-review label on the PR or its issue always matches
+
+- **Input:** PR labels `spec` with issue `12` labelled `owner-review`; PR labels `owner-review` and no issues; PR labels `spec` with issue `12` labelled `approved`
+- **Expected:** a `label` match naming `#12`; a `label` match naming this PR; no match
+- **Why:** the owner, or the reviewer agent, can ask for an owner review on any PR. Agents may add the label but never remove it.
+
+### CHK-55: The owner review comment lists each match
+
+- **Input:** matches `database` on a file, `data` on a file at line 12, `size`, and twelve `infra` matches; no matches
+- **Expected:** a comment that starts with `<!-- owner-review -->`, says 4 rules matched, lists each rule with its files (`file:line` and the line for a pattern), at most ten per rule then `and 2 more`, and says it does not block the PR (shadow mode); for no matches, `No owner review rule matched.`
+
+### CHK-56: Mutation runs only on changed files the package mutates
+
+- **Input:** `packages/checks` mutating `src/**/*.ts`, `!src/**/*.test.ts`, `!src/cli/**`, and `apps/web` mutating `src/client.ts`; changed `packages/checks/src/owner-review.ts`, its test, `packages/checks/src/cli/owner-review.ts` and `apps/api/src/app.ts`
+- **Expected:** `packages/checks` with `src/owner-review.ts` only; nothing for `apps/web`
+
+### CHK-57: The tests stage of done runs typecheck and lint instead of check
+
+- **Input:** `impl/orders` in the `tests` stage; `impl/orders` with no stage
+- **Expected:** `typecheck`, `lint`, `format:check`, `check:spec-ids`, `check:todos`, `check:locks`, `check:red`; the steps CHK-35 gives
+- **Why:** the tester agent stops once the red proof is committed, when the new tests fail on purpose. The build workflow sets the stage (`FACTORY_STAGE=tests`); only the agent's Stop hook reads it.
+
+### CHK-58: Commands may not set the done stage
+
+- **Input:** `FACTORY_STAGE=tests git push`; `export FACTORY_STAGE=tests`; `git push`
+- **Expected:** one problem each for the first two; none for the third
+- **Why:** an agent could otherwise skip the tests in its own pre-push hook.
+
 ## Invariants
 
 - None yet.
@@ -468,6 +547,10 @@ spec,approved`, `gh pr edit 4 --remove-label approved`, `gh api` POST
   settings (CODEOWNERS on `.github/`, and the builder app having no
   Workflows permission), which a unit test cannot check. Review checks it
   by hand.
+- The review, build and owner review workflows run their scripts from
+  `main`, never from the PR's branch, and the reviewer model gets no
+  GitHub token. A unit test cannot check workflow settings; review checks
+  them by hand.
 
 ## Open questions
 

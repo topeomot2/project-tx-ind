@@ -1,11 +1,15 @@
 name: Mutation testing
 
-# Nightly at 07:00 UTC, or by hand from the Actions tab. Report-only:
-# a low score never fails the run. Read the report in the run's artifacts.
+# Nightly at 07:00 UTC, or by hand from the Actions tab: every package.
+# On a pull request: only the changed files each package's
+# stryker.config.js mutates (pnpm mutation:targets), with the scores in the
+# job summary. Report-only: a low score never fails the run (phase 4 sets a
+# floor). Read the reports in the run's artifacts.
 on:
   schedule:
     - cron: "0 7 * * *"
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
@@ -13,6 +17,7 @@ permissions:
 jobs:
   mutation:
     name: Stryker
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       CI: true
@@ -31,3 +36,64 @@ jobs:
           name: mutation-reports
           path: "**/reports/mutation/"
           retention-days: 30
+
+  changed:
+    name: Stryker (changed files)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: mutation-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      CI: true
+      BASE_REF: origin/${{ github.base_ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Mutate the changed files, report the scores
+        run: |
+          targets="$(pnpm --silent mutation:targets)"
+          {
+            echo "### Mutation score on changed files (report-only)"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(jq length <<< "$targets")" = "0" ]; then
+            echo "No changed file is mutated." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "| Package | Files | Killed | Survived | No coverage | Score |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          jq -c '.[]' <<< "$targets" | while read -r target; do
+            path="$(jq -r .path <<< "$target")"
+            files="$(jq -r '.files | join(",")' <<< "$target")"
+            count="$(jq -r '.files | length' <<< "$target")"
+            (cd "$path" && pnpm exec stryker run --mutate "$files") || echo "::warning::Stryker failed in $path"
+            report="$path/reports/mutation/mutation.json"
+            if [ -f "$report" ]; then
+              jq -r --arg path "$path" --arg count "$count" '
+                [.files[].mutants[].status] as $s
+                | ($s | map(select(. == "Killed" or . == "Timeout")) | length) as $killed
+                | ($s | map(select(. == "Survived")) | length) as $survived
+                | ($s | map(select(. == "NoCoverage")) | length) as $none
+                | ($killed + $survived + $none) as $all
+                | "| \($path) | \($count) | \($killed) | \($survived) | \($none) | \(if $all == 0 then "n/a" else "\(($killed * 1000 / $all | floor) / 10)%" end) |"
+              ' "$report" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "| $path | $count | | | | no report |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-reports-changed
+          path: "**/reports/mutation/"
+          if-no-files-found: ignore
+          retention-days: 14
