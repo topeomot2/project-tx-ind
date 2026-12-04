@@ -1,14 +1,54 @@
+/*
+ * specs/product/theme.md. The system setting picks the theme with CSS
+ * alone; src/main.tsx then sets data-theme on the root element, which
+ * wins. Every colour is light-dark(light, dark).
+ */
+:root {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 body {
   font-family: system-ui, sans-serif;
   margin: 0;
-  background: #fafafa;
-  color: #1a1a1a;
+  background: light-dark(#fafafa, #121212);
+  color: light-dark(#1a1a1a, #e0e0e0);
+}
+
+header,
+main {
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+header {
+  padding-top: 1rem;
 }
 
 main {
-  max-width: 24rem;
-  margin: 4rem auto;
-  padding: 0 1rem;
+  margin-top: 3rem;
+  margin-bottom: 4rem;
+}
+
+.theme {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .field {
@@ -17,10 +57,33 @@ main {
   margin-bottom: 1rem;
 }
 
+a {
+  color: light-dark(#0000ee, #8ab4f8);
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  color: inherit;
+  border: 1px solid light-dark(#767676, #8a8a8a);
+  border-radius: 2px;
+}
+
+input,
+textarea,
+select {
+  background: light-dark(#ffffff, #1e1e1e);
+}
+
 input,
 textarea {
   padding: 0.5rem;
-  font: inherit;
+}
+
+select {
+  padding: 0.25rem;
 }
 
 /* An About Me is plain text; keep the visitor's line breaks. */
@@ -30,10 +93,10 @@ textarea {
 
 button {
   padding: 0.5rem 1rem;
-  font: inherit;
+  background: light-dark(#efefef, #2c2c2c);
 }
 
 .error,
 [role="alert"] {
-  color: #b00020;
+  color: light-dark(#b00020, #ff8a80);
 }
