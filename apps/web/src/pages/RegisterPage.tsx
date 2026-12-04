@@ -1,7 +1,6 @@
 import { useState, type SyntheticEvent } from "react";
 import type { ApiClient } from "../client.ts";
 import { registerErrors, type RegisterErrors } from "../forms.ts";
-import { navigate } from "../navigation.ts";
 import { somethingWentWrong } from "./messages.ts";
 
 type Field = Exclude<keyof RegisterErrors, "aboutMe">;
@@ -115,18 +114,6 @@ export function RegisterPage({ client }: { client: ApiClient }) {
           Create account
         </button>
       </form>
-      <p>
-        Have an account?{" "}
-        <a
-          href="/login"
-          onClick={(event) => {
-            event.preventDefault();
-            navigate("/login");
-          }}
-        >
-          Log in
-        </a>
-      </p>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import type { ApiClient } from "./client.ts";
+import { Menu } from "./Menu.tsx";
 import { usePath } from "./navigation.ts";
 import { AboutMePage } from "./pages/AboutMePage.tsx";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage.tsx";
@@ -25,6 +26,7 @@ export function App({ client, session, themeChoice, onThemeChoice }: AppProps) {
   return (
     <>
       <header>
+        <Menu path={path} loggedIn={session.token() !== undefined} />
         <ThemeSelect initial={themeChoice} onChoose={onThemeChoice} />
       </header>
       <main>
