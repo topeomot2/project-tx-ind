@@ -1,5 +1,6 @@
 import {
   AboutMeSchema,
+  ApiErrorSchema,
   SessionSchema,
   UserSchema,
   type AboutMe,
@@ -186,8 +187,27 @@ export function createApiClient({ baseUrl, fetch }: ApiClientDeps): ApiClient {
           throw unexpected("PUT", "/users/me/about", response);
       }
     },
-    changePassword() {
-      throw new Error("NotImplemented");
+    async changePassword(token, request) {
+      const response = await send("PUT", "/users/me/password", {
+        body: request,
+        token,
+      });
+      switch (response.status) {
+        case 200:
+          return { ok: true, value: await read(response, SessionSchema) };
+        case 401: {
+          // Two causes share the status; the ApiError code tells them apart.
+          const { code } = await read(response, ApiErrorSchema);
+          if (code === "invalid_credentials" || code === "unauthenticated") {
+            return { ok: false, code };
+          }
+          throw unexpected("PUT", "/users/me/password", response);
+        }
+        case 400:
+          return { ok: false, code: "validation_failed" };
+        default:
+          throw unexpected("PUT", "/users/me/password", response);
+      }
     },
   };
 }
