@@ -43,11 +43,16 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           path: factory
           persist-credentials: false
+      # Ask only for what the review needs. If the app lacks one of these,
+      # this step fails and names it, instead of a 403 later on.
       - id: reviewer
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.TP_TX_REVIEWER_APP_ID }}
           private-key: ${{ secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
+          permission-checks: write
+          permission-pull-requests: write
+          permission-contents: read
       - id: pr
         name: Find the impl PR
         env:
