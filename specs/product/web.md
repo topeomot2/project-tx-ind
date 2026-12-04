@@ -1,6 +1,7 @@
 ---
 id: WEB
 status: approved
+issue: 35
 contracts:
   [
     ApiError,
@@ -10,6 +11,7 @@ contracts:
     Session,
     VerifyEmailRequest,
     ResendVerificationRequest,
+    ChangePasswordRequest,
   ]
 ---
 
@@ -25,11 +27,13 @@ and it uses the api only through the routes in `specs/product/users.md`.
 ## Requirements
 
 A **visitor** is someone using the web app in a browser. The pages are
-`/register`, `/verify-email`, `/login` and `/` (the welcome page).
+`/register`, `/verify-email`, `/login`, `/` (the welcome page) and
+`/change-password`.
 Tests run the web app and the api on different origins
 (`specs/product/web-access.md`) and read emails from Mailpit. Labels, headings,
 buttons and messages are quoted exactly; tests find elements by their
-role and accessible name.
+role and accessible name. In WEB-14 to WEB-20, "Ada" is a verified
+account for `Ada Lovelace` with the password `correct horse battery`.
 
 ### WEB-1: A visitor can register and is asked to check their email
 
@@ -131,9 +135,52 @@ role and accessible name.
   "Send the link again"; pressing it shows "We sent a new link." and a
   second email reaches the address
 
+### WEB-14: A logged-in visitor can change their password
+
+The tracer bullet.
+
+- **Given** a visitor is logged in as Ada and on `/`
+- **When** they press the link "Change password", fill in "Current password" with `correct horse battery`, "New password" and "Confirm new password" with `tr0ub4dor & 3 more`, and press "Change password"
+- **Then** the link takes them to `/change-password` with the heading "Change password", where all three fields are password fields (`type="password"`); after pressing the button they see the status "Your password is changed."; they are still logged in, so reloading `/` shows "Welcome, Ada Lovelace"; after logging out, logging in with `tr0ub4dor & 3 more` shows the welcome page and logging in with `correct horse battery` shows "The email or password is wrong."
+
+### WEB-15: A wrong current password says so
+
+- **Given** a visitor is logged in as Ada and on `/change-password`
+- **When** they fill in "Current password" with `not the password`, "New password" and "Confirm new password" with `tr0ub4dor & 3 more`, and press "Change password"
+- **Then** they stay on `/change-password` and see the alert "The current password is wrong."; they are still logged in, so reloading `/` shows "Welcome, Ada Lovelace", and `correct horse battery` still logs in
+
+### WEB-16: The change password form checks the fields before sending
+
+- **Given** a visitor is logged in as Ada and on `/change-password`
+- **When** they leave "Current password" empty, fill in "New password" with a 14-character password and "Confirm new password" with `something else entirely`, and press "Change password"
+- **Then** they stay on `/change-password` and see, next to each field, "Enter your current password.", "A password has 15 to 128 characters." and "The new passwords do not match."; nothing is sent, so `correct horse battery` still logs in
+
+### WEB-17: Changing the password logs out the other browsers
+
+- **Given** Ada is logged in in two browsers, A and B
+- **When** the visitor changes the password in A as in WEB-14, then reloads `/` in B and in A
+- **Then** B is sent to `/login` (changing the password ends every older token, USER-9), and A still shows "Welcome, Ada Lovelace"
+
+### WEB-18: The change password page needs a logged-in visitor
+
+- **Given** a visitor who has not logged in
+- **When** they open `/change-password`
+- **Then** they are sent to `/login` and see the heading "Log in"
+
+### WEB-19: A session ended elsewhere sends the visitor to log in
+
+- **Given** Ada is logged in in two browsers, A and B, and B is on `/change-password`
+- **When** the visitor presses "Log out" in A, then fills in the form in B as in WEB-14 and presses "Change password"
+- **Then** B is sent to `/login` and sees the heading "Log in", and `correct horse battery` still logs in
+
+### WEB-20: A failing api shows a general error on the change password page
+
+- **Given** a visitor is logged in as Ada and on `/change-password`, and the api answers `PUT /users/me/password` with status `500`
+- **When** they fill in the form as in WEB-14 and press "Change password"
+- **Then** they stay on `/change-password` and see the alert "Something went wrong. Try again."
+
 ## Out of scope
 
-- Changing the password in the web app.
 - Password reset, email verification, "remember me" choices.
 - Styling beyond a plain, readable form.
 - Hosting the built web app; any static host works (see `web.md`).

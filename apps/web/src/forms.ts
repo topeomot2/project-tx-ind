@@ -1,4 +1,5 @@
 import {
+  ChangePasswordRequestSchema,
   RegisterRequestSchema,
   UpdateAboutMeRequestSchema,
 } from "@repo/contracts";
@@ -52,3 +53,38 @@ export function aboutMeErrors(values: { aboutMe: string }): {
     ? {}
     : { aboutMe: messages.aboutMe };
 }
+
+/** A message for each change password form field that is not valid. */
+export interface ChangePasswordErrors {
+  currentPassword?: string;
+  newPassword?: string;
+  confirmPassword?: string;
+}
+
+const changePasswordMessages = {
+  currentPassword: "Enter your current password.",
+  newPassword: messages.password,
+  confirmPassword: "The new passwords do not match.",
+} as const;
+
+/** Checks the change password form. See specs/modules/web-forms.md. */
+export const changePasswordErrors: (values: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}) => ChangePasswordErrors = (values) => {
+  const errors: ChangePasswordErrors = {};
+  const result = ChangePasswordRequestSchema.safeParse(values);
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      const field = issue.path[0];
+      if (field === "currentPassword" || field === "newPassword") {
+        errors[field] = changePasswordMessages[field];
+      }
+    }
+  }
+  if (values.confirmPassword !== values.newPassword) {
+    errors.confirmPassword = changePasswordMessages.confirmPassword;
+  }
+  return errors;
+};

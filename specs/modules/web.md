@@ -1,6 +1,7 @@
 ---
 id: WAPP
 status: approved
+issue: 35
 contracts: []
 ---
 
@@ -17,7 +18,7 @@ it into static files that any static host can serve. It calls the api at
 are checked by the E2E tests for that spec; the logic behind them lives in
 three small modules with their own specs: `web-client.md` (talks to the
 api), `web-session.md` (keeps the session) and `web-forms.md` (checks the
-register form).
+forms).
 
 ## Interface
 
@@ -40,8 +41,9 @@ None: it is an app. `src/main.tsx` mounts it on `index.html`.
 - `VITE_API_URL`: the api's base URL, read at build time. Default
   `http://localhost:3000`, the api's default. The api must list the web
   app's origin in `WEB_ORIGINS`.
-- Routes: `/register`, `/verify-email`, `/login`, `/`, `/about-me` and
-  `/personal-details` (`specs/product/about-me.md`). The static host
+- Routes: `/register`, `/verify-email`, `/login`, `/`, `/about-me`,
+  `/personal-details` (`specs/product/about-me.md`) and `/change-password`
+  (`specs/product/web.md`). The static host
   must answer every route with `index.html` (Vite preview does).
 
 ## Examples
