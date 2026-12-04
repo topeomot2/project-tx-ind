@@ -229,7 +229,9 @@ jobs:
         env:
           BASE_REF: origin/spec/${{ needs.gate.outputs.topic }}
         run: |
-          test -f "red/$TOPIC.json" || { echo "::error::no red proof at red/$TOPIC.json"; exit 1; }
+          # pnpm check:red asks for red/$TOPIC.json only when the branch
+          # turned a todo into a unit or property test. A feature whose only
+          # new tests are E2E (a page change) has nothing to prove here.
           test -z "$(git status --porcelain)" || { echo "::error::uncommitted changes left"; git status --short; exit 1; }
           PR_DRAFT=false pnpm check:todos
           pnpm check:locks
