@@ -1,0 +1,41 @@
+{
+  "commit": "100b623a84bb6e1cb5ba4894f4164d75e4ab13ef",
+  "recordedAt": "2026-12-04T19:27:39.868Z",
+  "results": [
+    {
+      "id": "WTHEME-5",
+      "title": "WTHEME-5: a chosen theme wins, and system follows the system",
+      "file": "apps/web/src/theme.property.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: Property failed after 1 tests"
+    },
+    {
+      "id": "WTHEME-1",
+      "title": "WTHEME-1: a kept choice is read back",
+      "file": "apps/web/src/theme.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "WTHEME-2",
+      "title": "WTHEME-2: choosing system forgets the choice",
+      "file": "apps/web/src/theme.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "WTHEME-3",
+      "title": "WTHEME-3: a missing or damaged value means system",
+      "file": "apps/web/src/theme.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "WTHEME-4",
+      "title": "WTHEME-4: blocked storage means system and does not throw",
+      "file": "apps/web/src/theme.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    }
+  ]
+}
