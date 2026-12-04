@@ -1,0 +1,13 @@
+{
+  "commit": "d8e7ee00fd4bdb8d5550bc232e77d662018a65c9",
+  "recordedAt": "2026-12-04T00:10:39.324Z",
+  "results": [
+    {
+      "id": "STORE-12",
+      "title": "STORE-12: migration files run in name order",
+      "file": "apps/api/src/migrations.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    }
+  ]
+}
