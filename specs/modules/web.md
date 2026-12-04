@@ -21,8 +21,9 @@ four small modules with their own specs: `web-client.md` (talks to the
 api), `web-session.md` (keeps the session), `web-forms.md` (checks the
 forms) and `web-theme.md` (keeps the theme choice). Every page is shown
 under a `<header>` holding the select "Theme" (`specs/product/theme.md`);
-`src/main.tsx` applies the kept theme before the first render and listens
-for `prefers-color-scheme` changes.
+the `prefers-color-scheme` media query in the CSS shows the "System"
+theme, and `src/main.tsx` sets a chosen theme as `data-theme` before the
+first render.
 
 ## Interface
 

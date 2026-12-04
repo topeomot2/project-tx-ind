@@ -13,9 +13,11 @@ Where it lives: `apps/web/src/theme.ts`
 
 Keeps the visitor's theme choice in browser storage, and works out which
 theme to show from that choice and the system setting
-(`specs/product/theme.md`). The app reads the system setting with
-`matchMedia("(prefers-color-scheme: dark)")` and sets the result as
-`data-theme` on the root element; the CSS does the rest.
+(`specs/product/theme.md`). The "System" theme is shown by CSS alone,
+with the `prefers-color-scheme` media query, so it follows the system as
+it changes. Only a chosen `"light"` or `"dark"` is set as `data-theme` on
+the root element, and it wins over the media query; `"system"` removes
+`data-theme`.
 
 ## Interface
 
