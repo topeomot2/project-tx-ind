@@ -260,6 +260,8 @@ describe("Postgres account store", () => {
     expect(aboutMe).toBe("");
   });
 
+  it.todo("STORE-15: storing a verification deletes the user's expired ones");
+
   /** Creates an empty database on the test server, and returns its URL. */
   async function freshDatabase(name: string): Promise<string> {
     await dropDatabase(name);

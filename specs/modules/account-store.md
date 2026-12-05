@@ -1,7 +1,7 @@
 ---
 id: STORE
 status: approved
-issue: 27
+issue: 55
 contracts: []
 ---
 
@@ -40,6 +40,8 @@ table of applied migrations. A new table or column is a new file with the
 next number. `migrationOrder` is in `apps/api/src/migrations.ts`.
 
 - `close()`: closes all connections.
+- `insertVerification` also deletes that user's links that have already
+  expired, so the `email_verifications` table does not only grow.
 - Every `AccountStore` method behaves as `accounts.md` says.
 
 ### Error modes
@@ -146,6 +148,12 @@ each other.
 - **Input:** a `users` table with only `id`, `name`, `email`, `password_hash`, `token_version`, holding one user; `migrate()`, then find that user
 - **Expected:** the user has `emailVerified: false` and About Me `""`
 
+### STORE-15: Storing a verification deletes the user's expired ones
+
+- **Input:** users `a` and `b`; `insertVerification` for `a` with token hash `old` (expired an hour ago) and `live` (expires tomorrow), and for `b` with `b-old` (expired an hour ago); then `insertVerification({ userId: a, tokenHash: "new", expiresAt: <tomorrow> })`
+- **Expected:** `takeVerification("old")` is `undefined`; `takeVerification("live")` and `takeVerification("new")` each give `a`'s user id; `takeVerification("b-old")` still gives `b`'s user id
+- **Why:** only the user's own expired links go; a link that has not expired yet, and other users' links, stay.
+
 ## Safeguards
 
 - No `create table`, `alter table` or `add column` is left in `apps/api/src/`: review checks it by hand, and the Owner review `database` rule now matches `apps/*/migrations/**` by path.
@@ -161,3 +169,4 @@ each other.
 - None for issue #27. Following the plan's recommendation: keep idempotent
   files run at every start, as `migrate()` does today, rather than add a
   migration tool or a table of applied migrations.
+- None for issue #55.
