@@ -465,3 +465,6 @@ test("WEB-20: a failing api shows a general error on the change password page", 
   );
   await expect(page).toHaveURL(/\/change-password$/);
 });
+
+test.fixme("WEB-21: an address the web app does not know says so", () =>
+  undefined);

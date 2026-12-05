@@ -1,7 +1,7 @@
 ---
 id: WEB
 status: approved
-issue: 41
+issue: 54
 contracts:
   [
     ApiError,
@@ -178,6 +178,12 @@ The tracer bullet.
 - **Given** a visitor is logged in as Ada and on `/change-password`, and the api answers `PUT /users/me/password` with status `500`
 - **When** they fill in the form as in WEB-14 and press "Change password"
 - **Then** they stay on `/change-password` and see the alert "Something went wrong. Try again."
+
+### WEB-21: An address the web app does not know says so
+
+- **Given** a visitor who has not logged in, and a visitor logged in as Ada (a verified account for `Ada Lovelace` with the password `correct horse battery`)
+- **When** each opens `/no-such-page`
+- **Then** each stays on `/no-such-page` and sees the heading "Page not found" and the text "There is no page at /no-such-page."; the menu (NAV-1 for the visitor who has not logged in, NAV-2 for Ada) is shown and none of its links is current
 
 ## Out of scope
 
