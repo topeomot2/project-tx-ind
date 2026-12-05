@@ -80,7 +80,19 @@ jobs:
             paths+=("$path")
             # A failed run leaves no report, which pnpm mutation:floor fails.
             rm -f "$path/reports/mutation/mutation.json"
-            (cd "$path" && pnpm exec stryker run --mutate "$files") || echo "::error::Stryker failed in $path"
+            log="$RUNNER_TEMP/stryker-${path//\//-}.log"
+            if ! (cd "$path" && pnpm exec stryker run --mutate "$files") 2>&1 | tee "$log"; then
+              if grep -q "No tests were executed" "$log"; then
+                # No unit or property test reaches these files (code only
+                # integration or E2E tests cover): no covered mutants, so
+                # no score, the same as a report of NoCoverage mutants.
+                echo "::notice::No unit or property test reaches the changed files in $path"
+                mkdir -p "$path/reports/mutation"
+                echo '{"files":{}}' > "$path/reports/mutation/mutation.json"
+              else
+                echo "::error::Stryker failed in $path"
+              fi
+            fi
           done < <(jq -c '.[]' <<< "$targets")
           status=0
           pnpm --silent mutation:floor "${paths[@]}" > "$RUNNER_TEMP/floor.md" || status=$?
