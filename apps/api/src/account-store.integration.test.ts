@@ -260,6 +260,54 @@ describe("Postgres account store", () => {
     expect(aboutMe).toBe("");
   });
 
+  it("STORE-15: storing a verification deletes the user's expired ones", async () => {
+    const a = await store.insertUser({
+      name: "Store Fifteen A",
+      email: "store15a@example.com",
+      passwordHash: "h1",
+    });
+    const b = await store.insertUser({
+      name: "Store Fifteen B",
+      email: "store15b@example.com",
+      passwordHash: "h1",
+    });
+    const idA = a === "email_taken" ? "" : a.id;
+    const idB = b === "email_taken" ? "" : b.id;
+    const hour = 60 * 60 * 1000;
+    const anHourAgo = new Date(Date.now() - hour);
+    const tomorrow = new Date(Date.now() + 24 * hour);
+    await store.insertVerification({
+      userId: idA,
+      tokenHash: "old",
+      expiresAt: anHourAgo,
+    });
+    await store.insertVerification({
+      userId: idA,
+      tokenHash: "live",
+      expiresAt: tomorrow,
+    });
+    await store.insertVerification({
+      userId: idB,
+      tokenHash: "b-old",
+      expiresAt: anHourAgo,
+    });
+
+    await store.insertVerification({
+      userId: idA,
+      tokenHash: "new",
+      expiresAt: tomorrow,
+    });
+    const old = await store.takeVerification("old");
+    const live = await store.takeVerification("live");
+    const fresh = await store.takeVerification("new");
+    const otherUsers = await store.takeVerification("b-old");
+
+    expect(old).toBeUndefined();
+    expect(live).toEqual({ userId: idA, expiresAt: tomorrow });
+    expect(fresh).toEqual({ userId: idA, expiresAt: tomorrow });
+    expect(otherUsers).toEqual({ userId: idB, expiresAt: anHourAgo });
+  });
+
   /** Creates an empty database on the test server, and returns its URL. */
   async function freshDatabase(name: string): Promise<string> {
     await dropDatabase(name);
