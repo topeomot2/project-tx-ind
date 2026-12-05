@@ -4,6 +4,7 @@ import { usePath } from "./navigation.ts";
 import { AboutMePage } from "./pages/AboutMePage.tsx";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage.tsx";
 import { LogInPage } from "./pages/LogInPage.tsx";
+import { NotFoundPage } from "./pages/NotFoundPage.tsx";
 import { PersonalDetailsPage } from "./pages/PersonalDetailsPage.tsx";
 import { RegisterPage } from "./pages/RegisterPage.tsx";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage.tsx";
@@ -42,8 +43,10 @@ export function App({ client, session, themeChoice, onThemeChoice }: AppProps) {
           <PersonalDetailsPage client={client} session={session} />
         ) : path === "/change-password" ? (
           <ChangePasswordPage client={client} session={session} />
-        ) : (
+        ) : path === "/" ? (
           <WelcomePage client={client} session={session} />
+        ) : (
+          <NotFoundPage path={path} />
         )}
       </main>
     </>
