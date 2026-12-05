@@ -465,3 +465,59 @@ test("WEB-20: a failing api shows a general error on the change password page", 
   );
   await expect(page).toHaveURL(/\/change-password$/);
 });
+
+// Page not found (issue #54). The menu is the one of NAV-1 or NAV-2
+// (specs/product/navigation.md).
+type MenuLink = readonly [name: string, path: string];
+
+const loggedOutMenu: MenuLink[] = [
+  ["Log in", "/login"],
+  ["Create an account", "/register"],
+];
+
+const loggedInMenu: MenuLink[] = [
+  ["Home", "/"],
+  ["About me", "/about-me"],
+  ["Edit personal details", "/personal-details"],
+  ["Change password", "/change-password"],
+];
+
+/** Opens /no-such-page and checks WEB-21 there, with this menu. */
+async function expectPageNotFound(page: Page, links: MenuLink[]) {
+  await page.goto("/no-such-page");
+
+  await expect(page).toHaveURL(/\/no-such-page$/);
+  await expect(
+    page.getByRole("heading", { name: "Page not found", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("There is no page at /no-such-page.", { exact: true }),
+  ).toBeVisible();
+  const menu = page
+    .getByRole("banner")
+    .getByRole("navigation", { name: "Main" });
+  const items = menu.getByRole("link");
+  await expect(items).toHaveCount(links.length);
+  for (const [index, [linkName, path]] of links.entries()) {
+    const item = items.nth(index);
+    await expect(item).toHaveAccessibleName(linkName);
+    const opens = await item.evaluate((element) =>
+      element instanceof HTMLAnchorElement
+        ? new URL(element.href).pathname
+        : "",
+    );
+    expect(opens).toBe(path);
+  }
+  await expect(menu.locator('[aria-current="page"]')).toHaveCount(0);
+}
+
+test("WEB-21: an address the web app does not know says so", async ({
+  browser,
+}) => {
+  const visitor = await (await browser.newContext()).newPage();
+  const ada = await (await browser.newContext()).newPage();
+  await loggedInAda(ada);
+
+  await expectPageNotFound(visitor, loggedOutMenu);
+  await expectPageNotFound(ada, loggedInMenu);
+});
