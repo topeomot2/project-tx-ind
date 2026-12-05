@@ -92,7 +92,9 @@ every PR and review. It matches the PR against `ownerReview` in
 When one matches, the workflow adds `owner-review` to the PR, keeps one
 comment listing what matched, and the `Owner review` check fails until an
 approver approves the PR's latest commit. A push after the approval needs
-a new one. A PR an approver opened passes, because only the owner merges
+a new one. A review re-runs the PR's Owner review run
+(`owner-review-recheck.yml`), because the ruleset counts that check run,
+not a new one. A PR an approver opened passes, because only the owner merges
 it. Change the rules in `factory.json`.
 
 ## Mutation floor
@@ -120,7 +122,8 @@ The merge names the head commit the checks passed on. If anything was
 pushed after the review, GitHub refuses it and the workflow stops; the new
 commit's checks start a new run. It never merges a draft, a PR labelled
 `needs-human`, or a PR the builder did not open: the owner merges those by
-hand.
+hand. It also looks at every open factory PR every 15 minutes, in case
+no event started it.
 
 A spec PR gets `Agent review` without a second model run: `review.yml`
 carries over the impl PR's passing review when the spec PR's head has the
