@@ -105,6 +105,10 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     },
     async insertVerification({ userId, tokenHash, expiresAt }) {
       await sql`
+        with expired as (
+          delete from email_verifications
+          where user_id = ${userId} and expires_at < now()
+        )
         insert into email_verifications (token_hash, user_id, expires_at)
         values (${tokenHash}, ${userId}, ${expiresAt})
       `;
