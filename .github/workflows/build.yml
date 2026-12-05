@@ -206,6 +206,7 @@ jobs:
           git fetch --no-tags origin main
           git switch -c "impl/$TOPIC"
       - name: Tester agent
+        id: tester
         uses: anthropics/claude-code-action@v1
         env:
           FACTORY_STAGE: tests
@@ -225,6 +226,35 @@ jobs:
             --max-turns 120
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git:*),Bash(node:*),Bash(docker:*)"
             --disallowedTools "Bash(git push:*),Bash(gh:*)"
+      - name: The tester's report
+        # Only the agent's own words and the commands it ran go in the job
+        # summary, never tool output: this repository is public. The
+        # summary is how a human tells why an agent stopped.
+        if: always() && steps.tester.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.tester.outputs.execution_file }}
+        run: |
+          {
+            echo "## The tester's report"
+            echo
+            jq -r '[.[] | select(.type == "result") | .result // empty] | last // "No final report."' "$EXECUTION_FILE" 2>/dev/null || echo "No final report."
+            echo
+            echo "### Its last messages"
+            echo
+            jq -r '[.[] | select(.type == "assistant") | .message.content[]? | select(.type == "text") | .text] | .[-5:] | map("> " + (gsub("\n"; "\n> "))) | join("\n\n")' "$EXECUTION_FILE" 2>/dev/null || true
+            echo
+            echo "### Its last commands"
+            echo
+            echo '```'
+            jq -r '[.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | "\(.name) \(.input.command // .input.file_path // "" | tostring | .[0:200])"] | .[-20:] | .[]' "$EXECUTION_FILE" 2>/dev/null || true
+            echo '```'
+            echo
+            echo "### Uncommitted changes it left"
+            echo
+            echo '```'
+            git status --short
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: The red proof is committed and holds
         env:
           BASE_REF: origin/spec/${{ needs.gate.outputs.topic }}
@@ -332,6 +362,35 @@ jobs:
             --max-turns 120
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git:*),Bash(node:*),Bash(docker:*)"
             --disallowedTools "Bash(git push:*),Bash(gh:*)"
+      - name: The implementer's report
+        # Only the agent's own words and the commands it ran go in the job
+        # summary, never tool output: this repository is public. The
+        # summary is how a human tells why an agent stopped.
+        if: always() && steps.implementer.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.implementer.outputs.execution_file }}
+        run: |
+          {
+            echo "## The implementer's report"
+            echo
+            jq -r '[.[] | select(.type == "result") | .result // empty] | last // "No final report."' "$EXECUTION_FILE" 2>/dev/null || echo "No final report."
+            echo
+            echo "### Its last messages"
+            echo
+            jq -r '[.[] | select(.type == "assistant") | .message.content[]? | select(.type == "text") | .text] | .[-5:] | map("> " + (gsub("\n"; "\n> "))) | join("\n\n")' "$EXECUTION_FILE" 2>/dev/null || true
+            echo
+            echo "### Its last commands"
+            echo
+            echo '```'
+            jq -r '[.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | "\(.name) \(.input.command // .input.file_path // "" | tostring | .[0:200])"] | .[-20:] | .[]' "$EXECUTION_FILE" 2>/dev/null || true
+            echo '```'
+            echo
+            echo "### Uncommitted changes it left"
+            echo
+            echo '```'
+            git status --short
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: The rework changed something
         # A rework that commits nothing means the agent stopped, usually
         # with a change request for a locked test, spec or contract. Fail,
