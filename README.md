@@ -25,7 +25,8 @@ reviews the work, and scripts check that everyone followed the process.
 
 The product it builds is a small web app with user accounts, email
 verification, log in and log out, change password, an About Me page,
-light and dark themes, and a menu of pages. It's deliberately ordinary.
+light and dark themes, a menu of pages and a "Page not found" page. It's
+deliberately ordinary.
 The interesting part is everything around it.
 
 ## At a glance
@@ -67,28 +68,28 @@ The long-term goal is software development that can become more and more
 autonomous without lowering engineering standards or losing human
 accountability.
 
-**See a complete feature lifecycle, built by agents:** spec issue
-[#35](https://github.com/topeomot2/project-tx-ind/issues/35), then the
-planner's spec PR
-[#36](https://github.com/topeomot2/project-tx-ind/pull/36), then the
+**See a complete feature lifecycle, built and merged by agents:** spec
+issue [#54](https://github.com/topeomot2/project-tx-ind/issues/54), then
+the planner's spec PR
+[#57](https://github.com/topeomot2/project-tx-ind/pull/57), then the
 tester and implementer's PR
-[#37](https://github.com/topeomot2/project-tx-ind/pull/37) with its agent
-review.
+[#61](https://github.com/topeomot2/project-tx-ind/pull/61) with its agent
+review. The merge script merged both PRs; I didn't click merge on either.
 
 ## Results so far
 
 Measured on `main` at
-[`ecce5f8`](https://github.com/topeomot2/project-tx-ind/commit/ecce5f8)
-(4 Dec 2026), from the CI logs unless noted.
+[`d1a0751`](https://github.com/topeomot2/project-tx-ind/commit/d1a0751)
+(5 Dec 2026), from the CI logs unless noted.
 
-| Metric                                 | Result                                                                                                                                                                                                                        |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Approved requirements                  | 264, every one with a test (`pnpm check:spec-ids`)                                                                                                                                                                            |
-| Automated tests                        | 402 in total: 172 unit and property tests for the product, 136 for the factory's own checks, 16 integration tests and 78 end-to-end tests                                                                                     |
-| Features delivered through the factory | 7, plus one change to an existing feature (PWD-8). The last 4 (migrations, change password, light and dark themes, a menu of pages) were planned, tested, coded and reviewed by agents                                        |
-| PRs merged into `main`                 | 30                                                                                                                                                                                                                            |
-| Red proofs committed                   | 5: About Me (10 tests), change password (4), themes (5), migrations (1) and PWD-8 (1). The menu has only end-to-end tests, which the red proof doesn't cover. The first two features were built before the red proof existed. |
-| Mutation score (Stryker)               | contracts 92.0%, web 87.0%, checks 75.2%, api 49.3%. Measured on [4 Dec at `7eef9ee`](https://github.com/topeomot2/project-tx-ind/actions/runs/47367596428), before themes and the menu.                                      |
+| Metric                                 | Result                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Approved requirements                  | 275, every one with a test (`pnpm check:spec-ids`)                                                                                                                                                                                                                                                                                           |
+| Automated tests                        | 413 in total: 172 unit and property tests for the product, 145 for the factory's own checks, 17 integration tests and 79 end-to-end tests                                                                                                                                                                                                    |
+| Features delivered through the factory | 9, plus one change to an existing feature (PWD-8). The last 6 were planned, tested, coded and reviewed by agents, and the last 2 (Page not found, and deleting expired verification links) were also merged by the merge script                                                                                                              |
+| PRs merged into `main`                 | 37                                                                                                                                                                                                                                                                                                                                           |
+| Red proofs committed                   | 5: About Me (10 tests), change password (4), themes (5), migrations (1) and PWD-8 (1). The red proof covers unit and property tests only, so the menu and Page not found (end-to-end tests only) and deleting expired verification links (integration tests only) have none. The first two features were built before the red proof existed. |
+| Mutation score (Stryker, nightly)      | contracts 92.0%, web 87.0%, checks 75.2%, api 49.3%. Measured on [4 Dec at `7eef9ee`](https://github.com/topeomot2/project-tx-ind/actions/runs/47367596428), the last nightly run. Since phase 4, each PR must also reach 70% on the files it changes.                                                                                       |
 
 The api's mutation score is low mostly because Stryker runs only the unit
 and property tests. The Postgres store, the mailer and most HTTP routes
@@ -374,6 +375,29 @@ Putting that together:
 Everything below went through the factory, so you can open the PRs and
 read the commits, checks and review.
 
+**Built and merged by agents (phase 4).** The end-to-end test of phase
+4 was two features approved at the same time, one safe and one risky.
+
+- **"Page not found" for an unknown address (the safe one).** Spec issue
+  [#54](https://github.com/topeomot2/project-tx-ind/issues/54), spec PR
+  [#57](https://github.com/topeomot2/project-tx-ind/pull/57) and impl PR
+  [#61](https://github.com/topeomot2/project-tx-ind/pull/61). Nothing
+  matched an Owner review rule, so once every check was green the merge
+  script merged #61 into the spec branch and #57 into `main`, with no
+  approval or click from me.
+- **Deleting a user's expired verification links (the risky one).** Spec
+  issue [#55](https://github.com/topeomot2/project-tx-ind/issues/55),
+  spec PR [#56](https://github.com/topeomot2/project-tx-ind/pull/56) and
+  impl PR [#59](https://github.com/topeomot2/project-tx-ind/pull/59). It
+  adds a `delete from email_verifications`, so Owner review's `data` rule
+  held both PRs until I approved them. The merge script merged each one
+  right after my approval.
+
+In both runs the implementer stopped once and I restarted it with the
+`factory:build` label. The log didn't say why it stopped, so
+[#58](https://github.com/topeomot2/project-tx-ind/pull/58) now writes
+each agent's report, last messages and last commands to the job summary.
+
 **Built by agents (phase 3).** Each of these started from a spec issue I
 approved, and the planner, tester, implementer and reviewer did the rest.
 Each run also turned up something in the factory to fix, which is the
@@ -442,7 +466,14 @@ rework that changes nothing from finishing silently;
 [#43](https://github.com/topeomot2/project-tx-ind/pull/43) lints spec
 issues before approval and reads requirements at any heading level; and
 [#49](https://github.com/topeomot2/project-tx-ind/pull/49) dropped the red
-proof file requirement for features with only end-to-end tests.
+proof file requirement for features with only end-to-end tests. Phase 4
+itself came in through
+[#53](https://github.com/topeomot2/project-tx-ind/pull/53) (the merge
+script, required checks, the mutation floor and the weekly digest), with
+fixes in [#60](https://github.com/topeomot2/project-tx-ind/pull/60) (no
+mutation score when no unit test reaches the changed files) and
+[#62](https://github.com/topeomot2/project-tx-ind/pull/62) (an approval
+re-runs the Owner review check the ruleset counts).
 
 ## What it's built with
 
@@ -503,18 +534,19 @@ product. I'm rolling out automation in phases:
 - **Earlier phases (done):** the rules, checks and hooks, then agents
   under their own GitHub identities and planning that starts on my
   `approved` label.
-- **Phase 3 (in place):** agents write the specs, tests and code, and
-  GPT-6.2 Sol reviews it. Four features have gone through, and every one needed my help at
-  some point, mostly because the run found a gap in the factory, which I
-  then fixed. Phase 3 is done when two features go through with
-  no help from me.
-- **Phase 4 (built, being proven):** a script merges the factory's PRs
-  once every check passes, agent review, owner review and a 70% mutation
-  floor are required checks, there's no admin bypass, and a weekly digest
-  tells me what merged without me
-  ([#52](https://github.com/topeomot2/project-tx-ind/issues/52)). It's
-  done when a feature goes from my label to `main` with no clicks, and a
-  risky PR waits for me.
+- **Phase 3 (live):** agents write the specs, tests and code, and
+  GPT-6.2 Sol reviews it. Six features have gone through. Every one
+  needed my help at some point, mostly because the run found a gap in the
+  factory, which I then fixed. The goal I'm still working towards is two
+  features that go through with no help from me.
+- **Phase 4 (live):** a script merges the factory's PRs once every check
+  passes. Agent review, Owner review and a 70% mutation floor are
+  required checks, there's no admin bypass, and a weekly digest tells me
+  what merged without me
+  ([#52](https://github.com/topeomot2/project-tx-ind/issues/52)). Its
+  end-to-end test passed: the safe feature merged with no clicks, and the
+  risky one waited for my approval (see
+  [See it in action](#see-it-in-action)).
 
 A few other things I know are still missing:
 
