@@ -9,6 +9,11 @@ name: Owner review
 # the check from main and only reads the PR's diff: no code from the PR
 # runs here.
 #
+# A review does not start it directly: owner-review-recheck.yml re-runs
+# the latest run of this workflow for the PR's head commit. GitHub's
+# required check counts the check run from the pull_request event's run,
+# so a separate run from the review event would never clear a failure.
+#
 # It uses pull_request, not pull_request_target: GitHub blocks
 # pull_request_target on public repositories by default (December 2026).
 # PRs come from branches in this repo, so the token can still label and
@@ -26,8 +31,6 @@ on:
         labeled,
         unlabeled,
       ]
-  pull_request_review:
-    types: [submitted, dismissed]
 
 permissions:
   contents: read
