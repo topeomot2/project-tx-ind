@@ -56,10 +56,15 @@ If an agent stops before its stage is done, the workflow labels the PR
 ## Reviewing an impl PR
 
 When CI is green on an impl PR, `.github/workflows/review.yml` has
-GPT-6.2 Sol review it with the `review` skill: each requirement has a
-real test, the code does what the spec says for every valid input, and
-nothing special-cases test inputs. The model reads a checkout of the PR
-with no GitHub token. The reviewer app then posts a PR review and the
+GPT-6.2 Sol review it with the `review` skill, in two parts. First the
+spec: each requirement has a real test, the code does what the spec says
+for every valid input, and nothing special-cases test inputs. Then the
+code: bugs, unhandled failures, races and security holes that ordinary
+use or a realistic input would hit, including where the spec says
+nothing. Narrow cases are notes, not blockers, and each finding carries a
+category and a confidence; a blocker below 0.8 confidence is posted as a
+note (`MIN_BLOCKER_CONFIDENCE` in `review.yml`). The model reads a
+checkout of the PR with no GitHub token. The reviewer app then posts a PR review and the
 `Agent review` check (success or failure, with the reasons).
 
 On a failure it adds `changes-requested`, and the implementer runs again
