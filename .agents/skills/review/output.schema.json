@@ -28,9 +28,28 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["severity", "path", "line", "body"],
+        "required": [
+          "severity",
+          "category",
+          "confidence",
+          "path",
+          "line",
+          "body"
+        ],
         "properties": {
           "severity": { "type": "string", "enum": ["blocker", "note"] },
+          "category": {
+            "type": "string",
+            "enum": [
+              "spec",
+              "test",
+              "correctness",
+              "security",
+              "rules",
+              "declined"
+            ]
+          },
+          "confidence": { "type": "number" },
           "path": { "type": "string" },
           "line": { "type": "integer" },
           "body": { "type": "string" }

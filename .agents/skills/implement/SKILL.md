@@ -90,9 +90,10 @@ pushes the branch and opens or updates the PR.
   (`FACTORY_STAGE=tests`), because they fail on purpose. Stop once the red
   proof is committed.
 - **Code stage:** the tests and red proof are already committed. If the
-  prompt includes review findings, fix each one in the code; a finding
-  that asks you to change a test, spec or contract is a change request,
-  not something to do.
+  prompt includes review findings, fix each blocker in the code; a
+  finding that asks you to change a test, spec or contract is a change
+  request, not something to do. Notes do not fail the review: fix one
+  only if it is small and inside this feature.
 - If a test, todo or spec looks wrong, or "done" still fails after three
   tries, stop and write the change request or the failures as your last
   message. The workflow posts it and labels the PR `needs-human`.

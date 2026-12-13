@@ -7,7 +7,10 @@ name: Review
 # which reruns the implementer (build.yml); after 3 reworks it adds
 # `needs-human` instead. The reviewer may add `owner-review`, never remove
 # it. The model reads a checkout of the PR with no GitHub token; the skill,
-# the output schema and this script come from main.
+# the output schema and this script come from main. The skill checks the PR
+# against its spec, then reviews the code for bugs and security holes; each
+# finding has a category and a confidence, and a blocker below
+# MIN_BLOCKER_CONFIDENCE is posted as a note.
 #
 # Phase 4: `Agent review` is a required check on main, so PRs into main get
 # it too (job "Agent review (into main)", no model): a spec PR carries over
@@ -26,6 +29,8 @@ permissions:
 
 env:
   MAX_REWORKS: 3
+  # A blocker below this confidence is posted as a note (review skill).
+  MIN_BLOCKER_CONFIDENCE: 0.8
 
 jobs:
   review:
@@ -163,18 +168,39 @@ jobs:
           review="$RUNNER_TEMP/review.json"
           jq -e '.verdict == "pass" or .verdict == "fail"' "$review" > /dev/null
           verdict="$(jq -r .verdict "$review")"
-          # A pass with a blocker, or a requirement that is not ok, is a fail.
-          if jq -e '([.findings[] | select(.severity == "blocker")] | length > 0) or ([.requirements[] | select(.status != "ok")] | length > 0)' "$review" > /dev/null; then
+          # A blocker the model is less than 80% sure of, or a set-aside
+          # ("declined") finding, counts as a note.
+          blockers_before="$(jq '[.findings[] | select(.severity == "blocker")] | length' "$review")"
+          jq --argjson floor "$MIN_BLOCKER_CONFIDENCE" '
+            .findings |= map(
+              if .severity == "blocker" and (.category == "declined" or .confidence < $floor)
+              then .severity = "note" | .demoted = true else . end)
+          ' "$review" > "$RUNNER_TEMP/review.norm.json"
+          review="$RUNNER_TEMP/review.norm.json"
+          blockers="$(jq '[.findings[] | select(.severity == "blocker")] | length' "$review")"
+          not_ok="$(jq '[.requirements[] | select(.status != "ok")] | length' "$review")"
+          # A blocker, or a requirement that is not ok, is a fail. A fail
+          # whose blockers were all counted as notes is a pass.
+          if [ "$blockers" -gt 0 ] || [ "$not_ok" -gt 0 ]; then
             verdict=fail
+          elif [ "$verdict" = "fail" ] && [ "$blockers_before" -gt 0 ]; then
+            verdict=pass
           fi
           jq -r --arg verdict "$verdict" '
+            def where: "`\(.path)\(if .line > 0 then ":\(.line)" else "" end)`";
+            def item: "- **\(.severity)** (\(.category)\(if .demoted then ", confidence \(.confidence), counted as a note" else "" end)) \(where): \(.body)";
+            def section($title; $cats):
+              [.findings[] | select(.category as $c | $cats | index($c))] as $f
+              | if ($f | length) == 0 then "" else "### \($title)\n\n" + ([$f[] | item] | join("\n")) + "\n\n" end;
             "**Agent review: \($verdict)** (GPT-6.2 Sol)\n\n\(.summary)\n\n" +
             "| Requirement | Status | Note |\n| --- | --- | --- |\n" +
             ([.requirements[] | "| \(.id) | \(.status) | \(.note | gsub("\\|"; "\\|") | gsub("\n"; " ")) |"] | join("\n")) +
             "\n\n" +
-            (if (.findings | length) == 0 then "No findings."
-             else "### Findings\n\n" + ([.findings[] | "- **\(.severity)** `\(.path)\(if .line > 0 then ":\(.line)" else "" end)`: \(.body)"] | join("\n")) end) +
-            (if .ownerReview.needed then "\n\n**Owner review asked:** \(.ownerReview.reason)" else "" end)
+            (if ([.findings[] | select(.category != "declined")] | length) == 0 then "No findings.\n\n" else "" end) +
+            section("Spec and tests"; ["spec", "test", "rules"]) +
+            section("Code review"; ["correctness", "security"]) +
+            section("Set aside"; ["declined"]) +
+            (if .ownerReview.needed then "**Owner review asked:** \(.ownerReview.reason)" else "" end)
           ' "$review" > "$RUNNER_TEMP/body.md"
           printf '\n\n_Run: %s_\n' "$RUN_URL" >> "$RUNNER_TEMP/body.md"
 
