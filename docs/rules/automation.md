@@ -13,10 +13,10 @@ as the owner:
   approval record.
 - `tp-tx-reviewer` reviews impl PRs and reports the `Agent review` check.
 
-Models: the planner, tester and implementer run Claude Opus 5.5 at medium
-effort (Claude Code GitHub Action). The reviewer runs GPT-6.2 Sol (OpenAI
-Codex GitHub Action, `OPENAI_API_KEY`), a different model from the one
-that wrote the code.
+Models: by default the planner, tester and implementer run Claude Opus 5.5
+at medium effort (Claude Code GitHub Action). The reviewer runs GPT-6.2 Sol
+(OpenAI Codex GitHub Action, `OPENAI_API_KEY`), a different model from the
+one that wrote the code. Repo variables change them (see "Settings").
 
 ## Approving a spec
 
@@ -56,19 +56,20 @@ If an agent stops before its stage is done, the workflow labels the PR
 ## Reviewing an impl PR
 
 When CI is green on an impl PR, `.github/workflows/review.yml` has
-GPT-6.2 Sol review it with the `review` skill, in two parts. First the
+the reviewer model (GPT-6.2 Sol by default) review it with the `review` skill, in two parts. First the
 spec: each requirement has a real test, the code does what the spec says
 for every valid input, and nothing special-cases test inputs. Then the
 code: bugs, unhandled failures, races and security holes that ordinary
 use or a realistic input would hit, including where the spec says
 nothing. Narrow cases are notes, not blockers, and each finding carries a
 category and a confidence; a blocker below 0.8 confidence is posted as a
-note (`MIN_BLOCKER_CONFIDENCE` in `review.yml`). The model reads a
+note (`review.minBlockerConfidence` in `factory.json`). The model reads a
 checkout of the PR with no GitHub token. The reviewer app then posts a PR review and the
 `Agent review` check (success or failure, with the reasons).
 
 On a failure it adds `changes-requested`, and the implementer runs again
-with the review's findings. After 3 reworks the next failure adds
+with the review's findings. After 3 reworks (`review.maxReworks` in
+`factory.json`) the next failure adds
 `needs-human` instead. The reviewer may add `owner-review` (to the impl
 and spec PRs) when the owner should look; it never removes it.
 
@@ -139,7 +140,8 @@ into `main` gets no `Agent review` and waits.
 ## Weekly digest
 
 `.github/workflows/digest.yml` runs every Monday at 07:00 UTC. It opens an
-issue (label `digest`) listing the PRs merged in the last 7 days that no
+issue (label `digest`) listing the PRs merged in the last 7 days (`digest.days` in
+`factory.json`) that no
 approver approved or merged (`pnpm factory:digest`), for a quick look
 after the fact. No issue when there are none.
 
@@ -163,6 +165,51 @@ Set the repository variable `FACTORY_ENABLED` to `false` (Settings →
 Secrets and variables → Actions → Variables). Agent and merge jobs stop at
 their first step, and nothing merges on its own. The approval record still runs, because the check depends on
 it.
+
+## Settings
+
+Each setting has a default, so nothing needs to be set.
+
+**Gate settings** live in `factory.json`. They decide when work passes or
+stops, so changing one is a PR that Owner review (`infra`) holds for the
+owner, and an agent cannot loosen one quietly.
+
+| Key                           | Default  | Controls                                                    |
+| ----------------------------- | -------- | ----------------------------------------------------------- |
+| `review.maxReworks`           | 3        | Failed reviews the implementer reworks before `needs-human` |
+| `review.minBlockerConfidence` | 0.8      | A blocker the reviewer is less sure of is posted as a note  |
+| `hooks.doneTries`             | 3        | Tries at "done means" before the Claude Code hook gives up  |
+| `digest.days`                 | 7        | How far back the weekly digest looks                        |
+| `mutation.floor`              | 70       | Mutation score each changed package must reach (see above)  |
+| `ownerReview.size`            | 40, 1500 | Files and lines above which Owner review asks for the owner |
+
+A gate setting that is set but is not a number fails the job that reads
+it. The digest's schedule is the cron in `digest.yml`: GitHub does not
+read schedules from settings, so change both together.
+
+**Run settings** are repository variables (Settings → Secrets and
+variables → Actions → Variables), so a new model can be tried without a
+PR. An unset variable uses the default.
+
+| Variable                              | Default           | Controls                             |
+| ------------------------------------- | ----------------- | ------------------------------------ |
+| `FACTORY_PLANNER_MODEL`               | `claude-opus-5-5` | Planner model (`approval.yml`)       |
+| `FACTORY_PLANNER_EFFORT`              | `medium`          | Planner effort                       |
+| `FACTORY_PLANNER_MAX_TURNS`           | `60`              | Planner turn limit                   |
+| `FACTORY_PLANNER_TIMEOUT_MINUTES`     | `45`              | Plan job timeout                     |
+| `FACTORY_TESTER_MODEL`                | `claude-opus-5-5` | Tester model (`build.yml`)           |
+| `FACTORY_TESTER_EFFORT`               | `medium`          | Tester effort                        |
+| `FACTORY_TESTER_MAX_TURNS`            | `120`             | Tester turn limit                    |
+| `FACTORY_TESTER_TIMEOUT_MINUTES`      | `90`              | Tester job timeout                   |
+| `FACTORY_IMPLEMENTER_MODEL`           | `claude-opus-5-5` | Implementer model (`build.yml`)      |
+| `FACTORY_IMPLEMENTER_EFFORT`          | `medium`          | Implementer effort                   |
+| `FACTORY_IMPLEMENTER_MAX_TURNS`       | `120`             | Implementer turn limit               |
+| `FACTORY_IMPLEMENTER_TIMEOUT_MINUTES` | `90`              | Implementer job timeout              |
+| `FACTORY_REVIEWER_MODEL`              | `gpt-6.2-sol`     | Reviewer model (`review.yml`, Codex) |
+| `FACTORY_REVIEWER_TIMEOUT_MINUTES`    | `45`              | Review job timeout                   |
+
+The timeouts must be whole numbers. Keep the reviewer a different model
+from the implementer: that is the point of the review.
 
 ## Smoke test
 

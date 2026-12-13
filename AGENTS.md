@@ -163,7 +163,8 @@ agent and every human. The logic lives once in `packages/checks`
   approving a spec (`status: approved`, removing `[draft]`), no merging or
   approving a PR, no PR of the wrong shape, no `--no-verify`. After an
   edit: Prettier formats the file. On stop: `pnpm hooks:done` must pass;
-  after three tries Claude stops and reports to a human.
+  after `hooks.doneTries` tries (`factory.json`, 3) Claude stops and
+  reports to a human.
 - **Any other agent** calls the `pnpm hooks:*` scripts, and is caught by
   the git hooks anyway.
 
