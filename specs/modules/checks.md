@@ -123,7 +123,7 @@ workflow does with a PR: merge it at its head commit, wait (and why), or
 skip it (CHK-66 to CHK-69). `pnpm review:main <pr>` prints the Agent
 review a PR into main gets, or nothing (CHK-72). `pnpm factory:digest`
 prints the title and body of the weekly digest issue, or nothing when
-every PR merged in the last `digest.days` days had an approver (CHK-74).
+every PR merged in the last 7 days had an approver (CHK-74).
 
 ### Error modes
 
@@ -148,10 +148,6 @@ every PR merged in the last `digest.days` days had an approver (CHK-74).
 - Owner review rules come from `factory.json` (`ownerReview`).
 - The checks a factory PR needs before it merges come from `factory.json`
   (`merge.checks`), and the mutation floor from `mutation.floor`.
-- The Claude Code stop hook's tries come from `factory.json`
-  (`hooks.doneTries`, default 3), and the digest's look-back from
-  `digest.days` (default 7). A value that is set but is not a number is an
-  error.
 - The reviewer app, whose Agent review counts, comes from `factory.json`
   (`agents.reviewer`).
 - Approvers come from `factory.json` (`approvers`).
