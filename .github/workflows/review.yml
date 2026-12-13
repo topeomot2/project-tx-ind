@@ -2,7 +2,7 @@ name: Review
 
 # Phase 3 of the factory: when CI is green on an impl/* PR from the
 # builder app, GPT-6.2 Sol reviews it through the OpenAI Codex action,
-# following the review skill, and the tp-tx-reviewer app posts the review
+# following the review skill, and the reviewer app posts the review
 # and the `Agent review` check. On a fail it adds `changes-requested`,
 # which reruns the implementer (build.yml); after 3 reworks it adds
 # `needs-human` instead. The reviewer may add `owner-review`, never remove
@@ -61,8 +61,8 @@ jobs:
       - id: reviewer
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_REVIEWER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_REVIEWER_APP_ID || secrets.TP_TX_REVIEWER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_REVIEWER_PRIVATE_KEY || secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
           permission-checks: write
           permission-pull-requests: write
           permission-contents: read
@@ -88,6 +88,7 @@ jobs:
           issue="$(jq -r '.body // ""' <<< "$json" | grep -oiE 'part of:? +#[0-9]+' | grep -oE '[0-9]+' | head -n 1 || true)"
           {
             echo "run=true"
+            echo "builder=$builder"
             echo "number=$pr"
             echo "base=$base"
             echo "spec_pr=$spec_pr"
@@ -155,7 +156,7 @@ jobs:
           prompt-file: ${{ runner.temp }}/prompt.md
           output-schema-file: ${{ runner.temp }}/review.schema.json
           output-file: ${{ runner.temp }}/review.json
-          allow-bot-users: tp-tx-builder[bot]
+          allow-bot-users: ${{ steps.pr.outputs.builder }}
       - name: Post the review and the check
         if: steps.pr.outputs.run == 'true'
         env:
@@ -279,8 +280,8 @@ jobs:
       - id: reviewer
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_REVIEWER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_REVIEWER_APP_ID || secrets.TP_TX_REVIEWER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_REVIEWER_PRIVATE_KEY || secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
           permission-checks: write
           permission-pull-requests: read
           permission-contents: read

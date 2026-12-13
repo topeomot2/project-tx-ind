@@ -22,13 +22,13 @@ jobs:
       - id: builder
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_BUILDER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_BUILDER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_BUILDER_APP_ID || secrets.TP_TX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_BUILDER_PRIVATE_KEY || secrets.TP_TX_BUILDER_PRIVATE_KEY }}
       - id: reviewer
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_REVIEWER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_REVIEWER_APP_ID || secrets.TP_TX_REVIEWER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_REVIEWER_PRIVATE_KEY || secrets.TP_TX_REVIEWER_PRIVATE_KEY }}
       - name: Builder app comments on the issue
         env:
           GH_TOKEN: ${{ steps.builder.outputs.token }}
