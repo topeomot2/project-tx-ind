@@ -57,10 +57,20 @@ const fillViolations = fill.flatMap((file) =>
   ).map((problem) => `${file}: ${problem}`),
 );
 
-report(
-  `Branch "${branch}" is implementation work but changes locked files, or ` +
+// A branch named neither spec/ nor impl/ (a person's or a chat agent's)
+// counts as implementation work. Say so, and how to fix it, since that is
+// almost always a rule or spec change on the wrong branch name.
+const title = branch.startsWith("impl/")
+  ? `Branch "${branch}" is implementation work but changes locked files, or ` +
     "changes test lines other than todos. Raise a change request instead, " +
-    "or do this on a spec/ branch.",
+    "or do this on a spec/ branch."
+  : `Branch "${branch}" is not named spec/<topic> or impl/<topic>, so it ` +
+    "counts as implementation work, which may not change locked files. " +
+    "Rule, spec and factory changes go on a spec/<topic> branch: run " +
+    "`git branch -m spec/<topic>`, push that branch and open the PR from it.";
+
+report(
+  title,
   [...violations, ...fillViolations],
   `Branch "${branch}" (${kind} work) respects the locks`,
 );

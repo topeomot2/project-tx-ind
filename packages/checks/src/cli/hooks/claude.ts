@@ -4,8 +4,9 @@
 //   pre-tool   PreToolUse: refuse edits, shell commands and GitHub calls
 //              that break the rules
 //   post-tool  PostToolUse: format the file that was just written
-//   stop       Stop: keep working until "done means" holds; after three
-//              tries, stop and hand over to a human
+//   stop       Stop: keep working until "done means" holds; after
+//              factory.json "hooks.doneTries" tries (default 3), stop and
+//              hand over to a human
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,6 +19,7 @@ import {
   shellWriteTargets,
 } from "../../hooks.ts";
 import { branchIssuesToClose } from "../closing.ts";
+import { factoryNumber } from "../github.ts";
 import { git, root } from "../shared.ts";
 import { branch, checkEdit, repoPath } from "./context.ts";
 import { runDone } from "./run-done.ts";
@@ -234,9 +236,8 @@ function postTool(): void {
   });
 }
 
-const TRIES = 3;
-
 function stop(): void {
+  const limit = factoryNumber(3, "hooks", "doneTries");
   const state = join(root, git("rev-parse", "--git-path", "factory-hooks"));
   mkdirSync(state, { recursive: true });
   const okFile = join(state, "done-ok");
@@ -261,13 +262,13 @@ function stop(): void {
       : 0;
   const tries = before + 1;
   const names = failures.map((failure) => `pnpm ${failure.script}`).join(", ");
-  if (tries >= TRIES) {
+  if (tries >= limit) {
     writeFileSync(triesFile, "0");
     console.log(
       JSON.stringify({
         systemMessage:
-          `Not done: ${names} still fail after ${String(TRIES)} tries. ` +
-          "Report the failures to a human (AGENTS.md: three failed " +
+          `Not done: ${names} still fail after ${String(limit)} tries. ` +
+          "Report the failures to a human (AGENTS.md: failed " +
           "attempts, then escalate).",
       }),
     );
@@ -286,7 +287,7 @@ function stop(): void {
       decision: "block",
       reason:
         `"Done means" (AGENTS.md) does not hold yet: ${names} fail ` +
-        `(try ${String(tries)} of ${String(TRIES)}). Fix them, or if this ` +
+        `(try ${String(tries)} of ${String(limit)}). Fix them, or if this ` +
         "work is not meant to be finished yet, say so and stop.\n\n" +
         details,
     }),

@@ -1,15 +1,16 @@
 // The weekly digest (CHK-74): prints {"title","body"} for an issue listing
-// the PRs merged in the last 7 days that no approver approved or merged,
-// or nothing when there are none.
+// the PRs merged in the last factory.json "digest.days" days (default 7)
+// that no approver approved or merged, or nothing when there are none.
 // Run: pnpm factory:digest   (needs gh and GH_TOKEN)
 import { digestBody, type MergedPr } from "../digest.ts";
 import { approvers, repository } from "./approval.ts";
-import { ghApi, prop, reviewsOf, str } from "./github.ts";
+import { factoryNumber, ghApi, prop, reviewsOf, str } from "./github.ts";
 
 const repo = repository();
 const day = (date: Date) => date.toISOString().slice(0, 10);
 const to = new Date();
-const from = new Date(to.getTime() - 7 * 24 * 60 * 60 * 1000);
+const days = factoryNumber(7, "digest", "days");
+const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
 
 const found = ghApi(
   `search/issues?q=${encodeURIComponent(`repo:${repo} is:pr is:merged merged:>=${day(from)}`)}&per_page=100`,
