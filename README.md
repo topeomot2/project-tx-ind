@@ -230,8 +230,9 @@ drift from what I approved.
 
 The label starts the agents
 ([`docs/rules/automation.md`](docs/rules/automation.md) has the details).
-All of them run Claude Opus 5.5 in GitHub Actions, and act on GitHub as
-the `tp-tx-builder` app, not as me.
+By default all of them run Claude Opus 5.5 in GitHub Actions (see
+[Settings](#settings)), and act on GitHub as the `tp-tx-builder` app, not
+as me.
 
 1. **The planner** opens a **draft spec PR** on a `spec/<topic>` branch.
    It writes the spec into [`specs/`](specs), the Zod contracts, stubs
@@ -264,8 +265,8 @@ the `tp-tx-builder` app, not as me.
    blocker below 0.8 confidence as a note. The `tp-tx-reviewer` app posts
    the review, grouped into spec and tests, code review, and what the
    reviewer set aside, plus an `Agent review` check. A failed review sends
-   the blockers back to the implementer. After three reworks, it hands
-   over to me with a `needs-human` label.
+   the blockers back to the implementer. After three reworks (by
+   default), it hands over to me with a `needs-human` label.
 5. Finally, **a script merges**
    ([`merge.yml`](.github/workflows/merge.yml)). When every required
    check is green on the impl PR (CI, Agent review, Owner review and the
@@ -279,6 +280,23 @@ the `tp-tx-builder` app, not as me.
 Whenever an agent stops before its stage is done, the workflow labels the
 PR `needs-human` and links the run. A repository variable,
 `FACTORY_ENABLED`, is the kill switch for every agent job.
+
+### Settings
+
+Every setting has a default, so nothing needs to be set. The full tables
+are in [`docs/rules/automation.md`](docs/rules/automation.md#settings).
+
+- **Gate settings** decide when work passes or stops, so they live in
+  [`factory.json`](factory.json): `review.maxReworks` (3),
+  `review.minBlockerConfidence` (0.8), `hooks.doneTries` (3),
+  `digest.days` (7), `mutation.floor` (70) and `ownerReview.size` (40
+  files, 1,500 lines). Changing one is a PR that Owner review holds for
+  me, so an agent can't loosen a gate quietly.
+- **Run settings** are optional repository variables, so I can try a new
+  model without a PR: `FACTORY_<AGENT>_MODEL`, `_EFFORT`, `_MAX_TURNS`
+  and `_TIMEOUT_MINUTES` for the planner, tester and implementer, and
+  `FACTORY_REVIEWER_MODEL` and `FACTORY_REVIEWER_TIMEOUT_MINUTES` for the
+  reviewer. An unset variable keeps today's default.
 
 One rule I care about: no CI run is red on purpose. If CI is red,
 something needs fixing.
@@ -344,7 +362,7 @@ tests). Three things call them:
   Before a push they run everything CI will.
 - **Claude Code hooks** in [`.claude/settings.json`](.claude/settings.json)
   check each edit and shell command before it happens, and won't let the
-  agent finish until the checks pass. After three failed tries it stops
+  agent finish until the checks pass. After three failed tries (`hooks.doneTries`) it stops
   and asks a human.
 - **Any other agent** can call the `pnpm hooks:*` scripts directly, and
   the git hooks catch it anyway.
@@ -506,7 +524,10 @@ re-runs the Owner review check the ruleset counts). Since then,
 [#65](https://github.com/topeomot2/project-tx-ind/pull/65) added the code
 review step and the blocker bar to the agent review, and
 [#69](https://github.com/topeomot2/project-tx-ind/pull/69) made the locks
-check explain how to fix a rule change made on the wrong branch.
+check explain how to fix a rule change made on the wrong branch, and
+[#66](https://github.com/topeomot2/project-tx-ind/pull/66) moved the gate
+settings into `factory.json` and the run settings into repository
+variables.
 
 ## What it's built with
 
@@ -520,9 +541,9 @@ check explain how to fix a rule change made on the wrong branch.
 - **Testing:** Vitest for unit tests, fast-check for property tests,
   Testcontainers with Postgres and Mailpit for integration tests,
   Playwright for end-to-end tests, and Stryker for mutation testing.
-- **Agents:** Claude Opus 5.5 through the Claude Code GitHub Action for
-  planning, tests and code; GPT-6.2 Sol through the OpenAI Codex GitHub
-  Action for review.
+- **Agents:** by default, Claude Opus 5.5 through the Claude Code GitHub
+  Action for planning, tests and code, and GPT-6.2 Sol through the OpenAI
+  Codex GitHub Action for review. Repository variables change the models.
 - **Tooling:** ESLint, Prettier, Lefthook and GitHub Actions.
 
 ## Running it
@@ -594,10 +615,6 @@ A few other things I know are still missing:
   once on the spec PR, because the second merge is a new commit.
 - Some safeguards, such as keeping production password hashing at OWASP's
   recommended settings, are checked in review rather than by a test.
-- The gate and run settings (three reworks, the 0.8 blocker confidence,
-  the agents' models and time limits) are fixed in the workflows. Making
-  them configurable is in review in
-  [#66](https://github.com/topeomot2/project-tx-ind/pull/66).
 - The code review step is new, and no feature has gone through it yet.
 
 ## License
