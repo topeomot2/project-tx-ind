@@ -172,5 +172,15 @@
   },
   "mutation": {
     "floor": 70
+  },
+  "review": {
+    "maxReworks": 3,
+    "minBlockerConfidence": 0.8
+  },
+  "hooks": {
+    "doneTries": 3
+  },
+  "digest": {
+    "days": 7
   }
 }

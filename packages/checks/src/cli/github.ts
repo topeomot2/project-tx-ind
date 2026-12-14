@@ -45,6 +45,21 @@ export function factoryList(...keys: string[]): string[] {
     : [];
 }
 
+/**
+ * A number from factory.json, such as review.maxReworks, or the fallback
+ * when it is not set. A value that is set but is not a number is an error,
+ * so a typo does not quietly fall back.
+ */
+export function factoryNumber(fallback: number, ...keys: string[]): number {
+  let value = factory();
+  for (const key of keys) value = prop(value, key);
+  if (value === undefined) return fallback;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`factory.json ${keys.join(".")} must be a number`);
+  }
+  return value;
+}
+
 /** An agent's login from factory.json "agents". */
 export function agent(name: "builder" | "reviewer"): string {
   return str(prop(factory(), "agents"), name);

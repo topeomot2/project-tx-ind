@@ -1,16 +1,17 @@
 name: Review
 
 # Phase 3 of the factory: when CI is green on an impl/* PR from the
-# builder app, GPT-6.2 Sol reviews it through the OpenAI Codex action,
+# builder app, the reviewer model (repo variable FACTORY_REVIEWER_MODEL,
+# default GPT-6.2 Sol) reviews it through the OpenAI Codex action,
 # following the review skill, and the tp-tx-reviewer app posts the review
 # and the `Agent review` check. On a fail it adds `changes-requested`,
-# which reruns the implementer (build.yml); after 3 reworks it adds
-# `needs-human` instead. The reviewer may add `owner-review`, never remove
+# which reruns the implementer (build.yml); after factory.json
+# "review.maxReworks" reworks (default 3) it adds `needs-human` instead. The reviewer may add `owner-review`, never remove
 # it. The model reads a checkout of the PR with no GitHub token; the skill,
 # the output schema and this script come from main. The skill checks the PR
 # against its spec, then reviews the code for bugs and security holes; each
-# finding has a category and a confidence, and a blocker below
-# MIN_BLOCKER_CONFIDENCE is posted as a note.
+# finding has a category and a confidence, and a blocker below factory.json
+# "review.minBlockerConfidence" (default 0.8) is posted as a note.
 #
 # Phase 4: `Agent review` is a required check on main, so PRs into main get
 # it too (job "Agent review (into main)", no model): a spec PR carries over
@@ -27,11 +28,6 @@ on:
 permissions:
   contents: read
 
-env:
-  MAX_REWORKS: 3
-  # A blocker below this confidence is posted as a note (review skill).
-  MIN_BLOCKER_CONFIDENCE: 0.8
-
 jobs:
   review:
     name: Agent review
@@ -41,13 +37,15 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'impl/')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Run settings are repo variables (docs/rules/automation.md, "Settings").
+    timeout-minutes: ${{ fromJSON(vars.FACTORY_REVIEWER_TIMEOUT_MINUTES || '45') }}
     concurrency:
       group: review-${{ github.event.workflow_run.head_branch }}
       cancel-in-progress: true
     env:
       BRANCH: ${{ github.event.workflow_run.head_branch }}
       SHA: ${{ github.event.workflow_run.head_sha }}
+      REVIEWER_MODEL: ${{ vars.FACTORY_REVIEWER_MODEL || 'gpt-6.2-sol' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Check out main (skill, schema, factory.json)
@@ -144,12 +142,12 @@ jobs:
             echo "Reply with the JSON object only."
           } > "$RUNNER_TEMP/prompt.md"
           cp factory/.agents/skills/review/output.schema.json "$RUNNER_TEMP/review.schema.json"
-      - name: GPT-6.2 Sol reviews
+      - name: The reviewer model reviews
         if: steps.pr.outputs.run == 'true'
         uses: openai/codex-action@v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-          model: gpt-6.2-sol
+          model: ${{ env.REVIEWER_MODEL }}
           working-directory: pr
           sandbox: read-only
           prompt-file: ${{ runner.temp }}/prompt.md
@@ -168,10 +166,19 @@ jobs:
           review="$RUNNER_TEMP/review.json"
           jq -e '.verdict == "pass" or .verdict == "fail"' "$review" > /dev/null
           verdict="$(jq -r .verdict "$review")"
-          # A blocker the model is less than 80% sure of, or a set-aside
-          # ("declined") finding, counts as a note.
+          # Gate settings from factory.json on main, with their defaults.
+          # A value that is set but not a number fails the job.
+          setting() {
+            jq -e --arg key "$1" --argjson fallback "$2" \
+              '.review[$key] // $fallback | if type == "number" then . else error("factory.json review.\($key) must be a number") end' \
+              factory/factory.json
+          }
+          max_reworks="$(setting maxReworks 3)"
+          min_confidence="$(setting minBlockerConfidence 0.8)"
+          # A blocker the model is less sure of than min_confidence, or a
+          # set-aside ("declined") finding, counts as a note.
           blockers_before="$(jq '[.findings[] | select(.severity == "blocker")] | length' "$review")"
-          jq --argjson floor "$MIN_BLOCKER_CONFIDENCE" '
+          jq --argjson floor "$min_confidence" '
             .findings |= map(
               if .severity == "blocker" and (.category == "declined" or .confidence < $floor)
               then .severity = "note" | .demoted = true else . end)
@@ -186,13 +193,13 @@ jobs:
           elif [ "$verdict" = "fail" ] && [ "$blockers_before" -gt 0 ]; then
             verdict=pass
           fi
-          jq -r --arg verdict "$verdict" '
+          jq -r --arg verdict "$verdict" --arg model "$REVIEWER_MODEL" '
             def where: "`\(.path)\(if .line > 0 then ":\(.line)" else "" end)`";
             def item: "- **\(.severity)** (\(.category)\(if .demoted then ", confidence \(.confidence), counted as a note" else "" end)) \(where): \(.body)";
             def section($title; $cats):
               [.findings[] | select(.category as $c | $cats | index($c))] as $f
               | if ($f | length) == 0 then "" else "### \($title)\n\n" + ([$f[] | item] | join("\n")) + "\n\n" end;
-            "**Agent review: \($verdict)** (GPT-6.2 Sol)\n\n\(.summary)\n\n" +
+            "**Agent review: \($verdict)** (\($model))\n\n\(.summary)\n\n" +
             "| Requirement | Status | Note |\n| --- | --- | --- |\n" +
             ([.requirements[] | "| \(.id) | \(.status) | \(.note | gsub("\\|"; "\\|") | gsub("\n"; " ")) |"] | join("\n")) +
             "\n\n" +
@@ -225,13 +232,13 @@ jobs:
             reviewer="$(jq -r .agents.reviewer factory/factory.json)"
             fails="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" \
               --jq "[.[] | select(.user.login == \"$reviewer\" and .state == \"CHANGES_REQUESTED\")] | length")"
-            if [ "$fails" -le "$MAX_REWORKS" ]; then
-              echo "Failed review $fails of $MAX_REWORKS reworks: the implementer runs again"
+            if [ "$fails" -le "$max_reworks" ]; then
+              echo "Failed review $fails of $max_reworks reworks: the implementer runs again"
               gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=changes-requested" --silent
             else
               gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=needs-human" --silent
               gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --silent \
-                -f body="The review still fails after $MAX_REWORKS reworks, so this needs a human. Read the latest review above. Remove \`needs-human\` and add \`factory:build\` to let the implementer try again."
+                -f body="The review still fails after $max_reworks reworks, so this needs a human. Read the latest review above. Remove \`needs-human\` and add \`factory:build\` to let the implementer try again."
             fi
           fi
       - name: The review did not finish
