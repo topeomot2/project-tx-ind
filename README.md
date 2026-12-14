@@ -20,8 +20,8 @@ around it:
 Most of the time on this project went into those two things. This repo is
 the result: a TypeScript monorepo set up as a small software factory. I
 decide what gets built and approve it. From there, agents write the specs,
-tests and code on GitHub Actions, a second model from a different vendor
-reviews the work, and scripts check that everyone followed the process.
+tests and code on GitHub Actions, a second, different model reviews the
+work, and scripts check that everyone followed the process.
 
 The product it builds is a small web app with user accounts, email
 verification, log in and log out, change password, an About Me page,
@@ -46,8 +46,9 @@ reliable software with AI coding agents. What it does today:
 - **Evidence that tests failed before the code existed.** A committed
   "red proof" that CI re-runs.
 - **Review by a different model.** GPT-6.2 Sol reviews every
-  implementation PR against the spec and sends it back for rework if it
-  finds a problem.
+  implementation PR in two parts: first against the spec, then as a code
+  review for bugs and security holes. It sends the PR back for rework
+  only for a blocker it is confident about.
 - **Requirement-to-test traceability.** Every approved requirement has a
   test named with its ID, and every test points back to a requirement.
 - **Protection for specs and existing tests.** Implementation work can't
@@ -79,17 +80,17 @@ review. The merge script merged both PRs; I didn't click merge on either.
 ## Results so far
 
 Measured on `main` at
-[`d1a0751`](https://github.com/topeomot2/project-tx-ind/commit/d1a0751)
-(5 Dec 2026), from the CI logs unless noted.
+[`126387c`](https://github.com/topeomot2/project-tx-ind/commit/126387c)
+(13 Dec 2026), from the CI logs unless noted.
 
 | Metric                                 | Result                                                                                                                                                                                                                                                                                                                                       |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Approved requirements                  | 275, every one with a test (`pnpm check:spec-ids`)                                                                                                                                                                                                                                                                                           |
 | Automated tests                        | 413 in total: 172 unit and property tests for the product, 145 for the factory's own checks, 17 integration tests and 79 end-to-end tests                                                                                                                                                                                                    |
 | Features delivered through the factory | 9, plus one change to an existing feature (PWD-8). The last 6 were planned, tested, coded and reviewed by agents, and the last 2 (Page not found, and deleting expired verification links) were also merged by the merge script                                                                                                              |
-| PRs merged into `main`                 | 37                                                                                                                                                                                                                                                                                                                                           |
+| PRs merged into `main`                 | 40                                                                                                                                                                                                                                                                                                                                           |
 | Red proofs committed                   | 5: About Me (10 tests), change password (4), themes (5), migrations (1) and PWD-8 (1). The red proof covers unit and property tests only, so the menu and Page not found (end-to-end tests only) and deleting expired verification links (integration tests only) have none. The first two features were built before the red proof existed. |
-| Mutation score (Stryker, nightly)      | contracts 92.0%, web 87.0%, checks 75.2%, api 49.3%. Measured on [4 Dec at `7eef9ee`](https://github.com/topeomot2/project-tx-ind/actions/runs/47367596428), the last nightly run. Since phase 4, each PR must also reach 70% on the files it changes.                                                                                       |
+| Mutation score (Stryker, nightly)      | contracts 92.0%, web 87.6%, checks 76.6%, api 49.3%. Measured on [13 Dec at `126387c`](https://github.com/topeomot2/project-tx-ind/actions/runs/49173625444), the last nightly run. Since phase 4, each PR must also reach 70% on the files it changes.                                                                                      |
 
 The api's mutation score is low mostly because Stryker runs only the unit
 and property tests. The Postgres store, the mailer and most HTTP routes
@@ -158,6 +159,18 @@ and licences in [`LICENSES/`](LICENSES). The factory's own contribution is
 the enforcement layer: the locks, the red proof and the hooks described
 below.
 
+I did the same for code review. The `review` skill's code review step
+takes Jesse Vincent's rule that **a spec's silence is not permission**
+(where the spec says nothing, judge the code by what a reasonable user
+would expect) and his bug checklist from
+[`requesting-code-review`](https://github.com/obra/superpowers), the
+security categories from Anthropic's
+[`claude-code-security-review`](https://github.com/anthropics/claude-code-security-review),
+and the bar for what counts as a blocker, and what to leave out, from
+Anthropic's
+[`code-review`](https://github.com/anthropics/claude-plugins-official)
+plugin.
+
 ### Split the work into stages, each with its own gate
 
 I divided the process the way I'd want a team to work. Specs are agreed
@@ -168,9 +181,13 @@ a mistake is caught at the stage that made it, not three steps later.
 
 Each stage is now its own agent with a narrow job. The tester never
 writes code, the implementer gets the tester's commits but not its
-reasoning, and the reviewer is a different model from a different vendor
-that reads the code without any GitHub access. None of them can approve
-their own work.
+reasoning, and the reviewer is a different model from the one that wrote
+the code, and reads it without any GitHub access. None of them can
+approve their own work.
+
+The reviewer doesn't have to come from a different vendor. A different
+model from the same vendor works too, so which vendor to use is a choice.
+I chose GPT-6.2 Sol here.
 
 The goal is peace of mind. When I eventually go fully automatic, I want
 the structure itself, not my constant attention, to be what keeps the
@@ -213,8 +230,9 @@ drift from what I approved.
 
 The label starts the agents
 ([`docs/rules/automation.md`](docs/rules/automation.md) has the details).
-All of them run Claude Opus 5.5 in GitHub Actions, and act on GitHub as
-the `tp-tx-builder` app, not as me.
+By default all of them run Claude Opus 5.5 in GitHub Actions (see
+[Settings](#settings)), and act on GitHub as the `tp-tx-builder` app, not
+as me.
 
 1. **The planner** opens a **draft spec PR** on a `spec/<topic>` branch.
    It writes the spec into [`specs/`](specs), the Zod contracts, stubs
@@ -236,12 +254,19 @@ the `tp-tx-builder` app, not as me.
    back to the proof's commit and re-runs the tests to make sure they
    really did fail before the code existed.
 4. When the impl PR is green, **GPT-6.2 Sol reviews it**
-   ([`review.yml`](.github/workflows/review.yml)) with the `review` skill:
-   does each requirement have a real test, does the code do what the spec
-   says for every valid input, and does anything special-case the test
-   inputs. The `tp-tx-reviewer` app posts the review and an `Agent review`
-   check. A failed review sends the findings back to the implementer.
-   After three reworks, it hands over to me with a `needs-human` label.
+   ([`review.yml`](.github/workflows/review.yml)) with the `review` skill,
+   in two parts. First the spec: does each requirement have a real test,
+   does the code do what the spec says for every valid input, and does
+   anything special-case the test inputs. Then the code: bugs, unhandled
+   failures, races and security holes (injection, auth, data exposure,
+   XSS) that ordinary use or a realistic input would hit, including where
+   the spec says nothing. Each finding has a category and a confidence
+   score. Only a blocker fails the review, and the workflow counts a
+   blocker below 0.8 confidence as a note. The `tp-tx-reviewer` app posts
+   the review, grouped into spec and tests, code review, and what the
+   reviewer set aside, plus an `Agent review` check. A failed review sends
+   the blockers back to the implementer. After three reworks (by
+   default), it hands over to me with a `needs-human` label.
 5. Finally, **a script merges**
    ([`merge.yml`](.github/workflows/merge.yml)). When every required
    check is green on the impl PR (CI, Agent review, Owner review and the
@@ -256,6 +281,23 @@ Whenever an agent stops before its stage is done, the workflow labels the
 PR `needs-human` and links the run. A repository variable,
 `FACTORY_ENABLED`, is the kill switch for every agent job.
 
+### Settings
+
+Every setting has a default, so nothing needs to be set. The full tables
+are in [`docs/rules/automation.md`](docs/rules/automation.md#settings).
+
+- **Gate settings** decide when work passes or stops, so they live in
+  [`factory.json`](factory.json): `review.maxReworks` (3),
+  `review.minBlockerConfidence` (0.8), `hooks.doneTries` (3),
+  `digest.days` (7), `mutation.floor` (70) and `ownerReview.size` (40
+  files, 1,500 lines). Changing one is a PR that Owner review holds for
+  me, so an agent can't loosen a gate quietly.
+- **Run settings** are optional repository variables, so I can try a new
+  model without a PR: `FACTORY_<AGENT>_MODEL`, `_EFFORT`, `_MAX_TURNS`
+  and `_TIMEOUT_MINUTES` for the planner, tester and implementer, and
+  `FACTORY_REVIEWER_MODEL` and `FACTORY_REVIEWER_TIMEOUT_MINUTES` for the
+  reviewer. An unset variable keeps today's default.
+
 One rule I care about: no CI run is red on purpose. If CI is red,
 something needs fixing.
 
@@ -264,7 +306,9 @@ something needs fixing.
 - **Locked paths.** Implementation work can read specs, contracts, E2E
   tests, the rules, CI config and the checks themselves. If it changes
   them, `pnpm check:locks` fails the PR. The list lives in
-  [`factory.json`](factory.json).
+  [`factory.json`](factory.json). A branch not named `spec/` or `impl/`
+  counts as implementation work too, and the check says how to rename it
+  when a rule or spec change lands on the wrong branch.
 - **Fill-only tests.** Implementation work may add lines to test files
   and shared fakes. If it changes or deletes a line that was already
   there, CI fails the PR. That stops the quiet weakening of a test to get
@@ -281,8 +325,11 @@ something needs fixing.
   compares the spec PR with the approved issue body.
 - **A second opinion from another model.** The reviewer is a different
   model from the one that wrote the code, so it doesn't share its blind
-  spots. It reads a checkout with no GitHub token, and only the reviewer
-  app can post its verdict.
+  spots. It can come from the same vendor or another one; here it's
+  GPT-6.2 Sol. It checks the spec and then reviews the code itself, and has to
+  name the input or exploit that triggers each blocker. It reads a
+  checkout with no GitHub token, and only the reviewer app can post its
+  verdict.
 - **Owner review.**
   [`owner-review.yml`](.github/workflows/owner-review.yml) matches every
   PR against the `ownerReview` rules in `factory.json`: migrations and
@@ -315,7 +362,7 @@ tests). Three things call them:
   Before a push they run everything CI will.
 - **Claude Code hooks** in [`.claude/settings.json`](.claude/settings.json)
   check each edit and shell command before it happens, and won't let the
-  agent finish until the checks pass. After three failed tries it stops
+  agent finish until the checks pass. After three failed tries (`hooks.doneTries`) it stops
   and asks a human.
 - **Any other agent** can call the `pnpm hooks:*` scripts directly, and
   the git hooks catch it anyway.
@@ -339,7 +386,7 @@ feedback, not guarantees. Here's what each layer actually does.
 | Agent hooks ([`.claude/settings.json`](.claude/settings.json))          | Stop rule-breaking edits and commands before they happen                                                                                                                       | Local, and only for agents that run them                                                          |
 | Git hooks ([`lefthook.yml`](lefthook.yml))                              | Re-check the rules on every commit and push                                                                                                                                    | Local. `--no-verify` skips them (the agent hooks refuse that flag, but a person can still use it) |
 | CI ([`ci.yml`](.github/workflows/ci.yml))                               | Runs every check and test on GitHub for every PR                                                                                                                               | Reports pass or fail. The rulesets and the merge script stop a red PR from merging                |
-| Agent review ([`review.yml`](.github/workflows/review.yml))             | A second model checks the impl PR against the spec, and sends it back for rework. A required check, set only by the reviewer app                                               | It's a model's judgement. The weekly digest is my after-the-fact look                             |
+| Agent review ([`review.yml`](.github/workflows/review.yml))             | A second model checks the impl PR against the spec and reviews its code, and sends it back for rework on a confident blocker. A required check, set only by the reviewer app   | It's a model's judgement. The weekly digest is my after-the-fact look                             |
 | Owner review ([`owner-review.yml`](.github/workflows/owner-review.yml)) | Flags risky PRs and fails until I approve them                                                                                                                                 | Only as good as its rules in `factory.json`                                                       |
 | Mutation floor ([`mutation.yml`](.github/workflows/mutation.yml))       | Fails a PR whose changed files' unit tests kill under 70% of the mutants they reach                                                                                            | Doesn't count code only integration or E2E tests reach                                            |
 | Merge script ([`merge.yml`](.github/workflows/merge.yml))               | Merges the builder's PRs at the exact commit whose checks all passed                                                                                                           | No judgement of its own: it trusts the checks                                                     |
@@ -473,7 +520,14 @@ script, required checks, the mutation floor and the weekly digest), with
 fixes in [#60](https://github.com/topeomot2/project-tx-ind/pull/60) (no
 mutation score when no unit test reaches the changed files) and
 [#62](https://github.com/topeomot2/project-tx-ind/pull/62) (an approval
-re-runs the Owner review check the ruleset counts).
+re-runs the Owner review check the ruleset counts). Since then,
+[#65](https://github.com/topeomot2/project-tx-ind/pull/65) added the code
+review step and the blocker bar to the agent review, and
+[#69](https://github.com/topeomot2/project-tx-ind/pull/69) made the locks
+check explain how to fix a rule change made on the wrong branch, and
+[#66](https://github.com/topeomot2/project-tx-ind/pull/66) moved the gate
+settings into `factory.json` and the run settings into repository
+variables.
 
 ## What it's built with
 
@@ -487,9 +541,9 @@ re-runs the Owner review check the ruleset counts).
 - **Testing:** Vitest for unit tests, fast-check for property tests,
   Testcontainers with Postgres and Mailpit for integration tests,
   Playwright for end-to-end tests, and Stryker for mutation testing.
-- **Agents:** Claude Opus 5.5 through the Claude Code GitHub Action for
-  planning, tests and code; GPT-6.2 Sol through the OpenAI Codex GitHub
-  Action for review.
+- **Agents:** by default, Claude Opus 5.5 through the Claude Code GitHub
+  Action for planning, tests and code, and GPT-6.2 Sol through the OpenAI
+  Codex GitHub Action for review. Repository variables change the models.
 - **Tooling:** ESLint, Prettier, Lefthook and GitHub Actions.
 
 ## Running it
@@ -561,6 +615,7 @@ A few other things I know are still missing:
   once on the spec PR, because the second merge is a new commit.
 - Some safeguards, such as keeping production password hashing at OWASP's
   recommended settings, are checked in review rather than by a test.
+- The code review step is new, and no feature has gone through it yet.
 
 ## License
 
