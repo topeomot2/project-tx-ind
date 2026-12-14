@@ -20,8 +20,8 @@ around it:
 Most of the time on this project went into those two things. This repo is
 the result: a TypeScript monorepo set up as a small software factory. I
 decide what gets built and approve it. From there, agents write the specs,
-tests and code on GitHub Actions, a second model from a different vendor
-reviews the work, and scripts check that everyone followed the process.
+tests and code on GitHub Actions, a second, different model reviews the
+work, and scripts check that everyone followed the process.
 
 The product it builds is a small web app with user accounts, email
 verification, log in and log out, change password, an About Me page,
@@ -181,9 +181,13 @@ a mistake is caught at the stage that made it, not three steps later.
 
 Each stage is now its own agent with a narrow job. The tester never
 writes code, the implementer gets the tester's commits but not its
-reasoning, and the reviewer is a different model from a different vendor
-that reads the code without any GitHub access. None of them can approve
-their own work.
+reasoning, and the reviewer is a different model from the one that wrote
+the code, and reads it without any GitHub access. None of them can
+approve their own work.
+
+The reviewer doesn't have to come from a different vendor. A different
+model from the same vendor works too, so which vendor to use is a choice.
+I chose GPT-6.2 Sol here.
 
 The goal is peace of mind. When I eventually go fully automatic, I want
 the structure itself, not my constant attention, to be what keeps the
@@ -303,7 +307,8 @@ something needs fixing.
   compares the spec PR with the approved issue body.
 - **A second opinion from another model.** The reviewer is a different
   model from the one that wrote the code, so it doesn't share its blind
-  spots. It checks the spec and then reviews the code itself, and has to
+  spots. It can come from the same vendor or another one; here it's
+  GPT-6.2 Sol. It checks the spec and then reviews the code itself, and has to
   name the input or exploit that triggers each blocker. It reads a
   checkout with no GitHub token, and only the reviewer app can post its
   verdict.
