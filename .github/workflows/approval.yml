@@ -47,8 +47,8 @@ jobs:
       - id: builder
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_BUILDER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_BUILDER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_BUILDER_APP_ID || secrets.TP_TX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_BUILDER_PRIVATE_KEY || secrets.TP_TX_BUILDER_PRIVATE_KEY }}
       - name: Post the approval record as the builder app
         env:
           GH_TOKEN: ${{ steps.builder.outputs.token }}
@@ -68,8 +68,8 @@ jobs:
       - id: builder
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_BUILDER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_BUILDER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_BUILDER_APP_ID || secrets.TP_TX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_BUILDER_PRIVATE_KEY || secrets.TP_TX_BUILDER_PRIVATE_KEY }}
       - uses: actions/checkout@v7
         with:
           token: ${{ steps.builder.outputs.token }}

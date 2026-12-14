@@ -4,7 +4,7 @@ name: Build
 # a tester agent turns its todos into tests and commits the red proof, then
 # a separate implementer agent, which never sees the tester's reasoning,
 # writes the code until "done" holds. The workflow (not the agents) pushes
-# impl/<topic> and opens its PR into spec/<topic> as tp-tx-builder. When
+# impl/<topic> and opens its PR into spec/<topic> as the builder app. When
 # the reviewer fails the impl PR it adds `changes-requested`, and the
 # implementer runs again on the review's findings (review.yml counts the
 # rounds). Both agents: Claude Opus 5.5 at medium effort.
@@ -51,6 +51,7 @@ jobs:
       issue: ${{ steps.decide.outputs.issue }}
       spec_pr: ${{ steps.decide.outputs.spec_pr }}
       impl_pr: ${{ steps.decide.outputs.impl_pr }}
+      bots: ${{ steps.decide.outputs.bots }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,6 +78,8 @@ jobs:
           [ "$ENABLED" = "true" ] || skip "FACTORY_ENABLED is not true"
           builder="$(jq -r .agents.builder factory.json)"
           reviewer="$(jq -r .agents.reviewer factory.json)"
+          # The agents may act on comments from either app (factory.json "agents").
+          echo "bots=${builder%\[bot\]},${builder},${reviewer%\[bot\]},${reviewer}" >> "$GITHUB_OUTPUT"
           approver() { jq -e --arg who "$1" '.approvers | index($who)' factory.json > /dev/null; }
           pr_json() { gh api "repos/$GITHUB_REPOSITORY/pulls/$1"; }
           branch_exists() { gh api "repos/$GITHUB_REPOSITORY/branches/$1" --silent 2> /dev/null; }
@@ -177,8 +180,8 @@ jobs:
       - id: builder
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_BUILDER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_BUILDER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_BUILDER_APP_ID || secrets.TP_TX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_BUILDER_PRIVATE_KEY || secrets.TP_TX_BUILDER_PRIVATE_KEY }}
       - name: Label the spec PR factory:building
         env:
           GH_TOKEN: ${{ steps.builder.outputs.token }}
@@ -214,7 +217,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.builder.outputs.token }}
-          allowed_bots: "tp-tx-builder,tp-tx-builder[bot],tp-tx-reviewer,tp-tx-reviewer[bot]"
+          allowed_bots: ${{ needs.gate.outputs.bots }}
           prompt: |
             You are the tester for spec issue #${{ needs.gate.outputs.issue }} in ${{ github.repository }}.
             The branch impl/${{ needs.gate.outputs.topic }} is checked out, made from spec/${{ needs.gate.outputs.topic }}.
@@ -297,8 +300,8 @@ jobs:
       - id: builder
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_BUILDER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_BUILDER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_BUILDER_APP_ID || secrets.TP_TX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_BUILDER_PRIVATE_KEY || secrets.TP_TX_BUILDER_PRIVATE_KEY }}
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.gate.outputs.mode == 'full' && format('spec/{0}', needs.gate.outputs.topic) || format('impl/{0}', needs.gate.outputs.topic) }}
@@ -349,7 +352,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.builder.outputs.token }}
-          allowed_bots: "tp-tx-builder,tp-tx-builder[bot],tp-tx-reviewer,tp-tx-reviewer[bot]"
+          allowed_bots: ${{ needs.gate.outputs.bots }}
           prompt: |
             You are the implementer for spec issue #${{ needs.gate.outputs.issue }} in ${{ github.repository }}.
             The branch impl/${{ needs.gate.outputs.topic }} is checked out; its tests and red proof are committed.
@@ -463,8 +466,8 @@ jobs:
       - id: builder
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.TP_TX_BUILDER_APP_ID }}
-          private-key: ${{ secrets.TP_TX_BUILDER_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_BUILDER_APP_ID || secrets.TP_TX_BUILDER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_BUILDER_PRIVATE_KEY || secrets.TP_TX_BUILDER_PRIVATE_KEY }}
       - env:
           GH_TOKEN: ${{ steps.builder.outputs.token }}
         run: |
