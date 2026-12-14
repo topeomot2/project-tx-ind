@@ -62,7 +62,8 @@ jobs:
     needs: record
     if: vars.FACTORY_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Run settings are repo variables (docs/rules/automation.md, "Settings").
+    timeout-minutes: ${{ fromJSON(vars.FACTORY_PLANNER_TIMEOUT_MINUTES || '45') }}
     steps:
       - id: builder
         uses: actions/create-github-app-token@v2
@@ -98,7 +99,7 @@ jobs:
             Follow the write-specs skill (.agents/skills/write-specs/SKILL.md), from step 3
             "Stop for approval" onwards, and its "Running in CI" section. Read AGENTS.md first.
           claude_args: >-
-            --model claude-opus-5-5
-            --effort medium
-            --max-turns 60
+            --model ${{ vars.FACTORY_PLANNER_MODEL || 'claude-opus-5-5' }}
+            --effort ${{ vars.FACTORY_PLANNER_EFFORT || 'medium' }}
+            --max-turns ${{ vars.FACTORY_PLANNER_MAX_TURNS || '60' }}
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git:*),Bash(gh api:*),Bash(node:*)"
