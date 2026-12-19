@@ -116,9 +116,22 @@ and `metadata: read`, and cached until 5 minutes before they expire.
 
 ## Run
 
+Locally: `pnpm --filter @repo/broker start`.
+
+In production it runs as its own Fly.io app (`fly.toml`, `Dockerfile`),
+separate from the factory Sprite, with the keys as Fly secrets. From the
+repo root:
+
 ```sh
-pnpm --filter @repo/broker start
+fly apps create tx-factory-broker
+fly secrets set --app tx-factory-broker --stage \
+  GITHUB_APP_ID=… GITHUB_INSTALLATION_ID=… \
+  GITHUB_APP_PRIVATE_KEY="$(cat tp-tx-builder.private-key.pem)" \
+  ANTHROPIC_API_KEY=… \
+  BROKER_ORCHESTRATOR_TOKEN="$(openssl rand -hex 32)" \
+  BROKER_AGENT_TOKEN="$(openssl rand -hex 32)"
+fly deploy . --config packages/broker/fly.toml --dockerfile packages/broker/Dockerfile
 ```
 
-Where it is hosted is not decided yet; it must be a machine the factory box
-cannot reach into, with the keys stored as that host's secrets.
+The non-secret settings (`GITHUB_REPO`, `OWNERS`, `REQUIRED_CHECKS`) are in
+`fly.toml`. The image holds no secrets.
