@@ -46,9 +46,13 @@ None: it is an app. `src/main.tsx` mounts it on `index.html`.
 
 ### Configuration
 
-- `pnpm --filter @repo/web dev`: Vite dev server on port `5173`.
+- `PORT`: the port the dev server and `vite preview` listen on. Default
+  `5173`. If the port is taken, the app fails to start rather than move
+  to another port.
+- `pnpm --filter @repo/web dev`: Vite dev server on `PORT`.
 - `pnpm --filter @repo/web start`: builds, then serves the build with
-  `vite preview` on port `5173`. The E2E tests use this.
+  `vite preview` on `PORT`. The E2E tests use this, with a `PORT` chosen
+  for each run (`@repo/run-env`).
 - `VITE_API_URL`: the api's base URL, read at build time. Default
   `http://localhost:3000`, the api's default. The api must list the web
   app's origin in `WEB_ORIGINS`.

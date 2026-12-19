@@ -12,6 +12,7 @@ packages/config/     shared tsconfig, ESLint, Prettier, Vitest settings
 specs/product/       what callers can observe -> E2E tests (locked, hard)
 specs/modules/       one module's interface -> unit + property tests (locked, light)
 packages/services/   starts compose.yaml services for tests (Testcontainers)
+packages/run-env/    each E2E run's app ports and URLs, so runs can share a machine
 tests/e2e/           Playwright tests (locked)
 apps/*/src/testing/  shared test fakes, e.g. in-memory adapters (fill-only)
 red/                 red proofs: new tests failed before the code (red/<topic>.json)
