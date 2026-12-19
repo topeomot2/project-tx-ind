@@ -118,6 +118,9 @@ main() {
   report "credential or state file" "$files"
   report "looks like a token" "$tokens"
   report "environment variable" "$variables"
+  report "factory" "$(sudo find /etc/tx-factory "$HOME/factory" \
+    /etc/systemd/system/factory.service \
+    /etc/systemd/system/factory-poll.service -maxdepth 0 2>/dev/null || true)"
   report "container" "$containers"
   report "volume" "$volumes"
   check_repo

@@ -583,6 +583,49 @@ export function createApp(deps: BrokerDeps): Hono {
     );
   });
 
+  // What a poll reads. Anyone may label an issue "approved", so a caller
+  // still asks for its controls, which say who did.
+  app.get("/github/issues", async (c) =>
+    guarded(
+      c,
+      "list approved issues",
+      () => settings.repo,
+      async () => ({ issues: await facts.openIssues("approved") }),
+    ),
+  );
+
+  app.get("/github/issues/:number", async (c) => {
+    const number = Number(c.req.param("number"));
+    return guarded(
+      c,
+      "read issue",
+      () => `#${String(number)}`,
+      async () => {
+        if (!Number.isInteger(number) || number < 1) {
+          throw new Refused(["not an issue number"]);
+        }
+        await requireApproved(number);
+        return facts.issueText(number, settings.owners);
+      },
+    );
+  });
+
+  // Lets a run that died after opening its PR find it again.
+  app.get("/github/pulls", async (c) => {
+    const name = c.req.query("branch") ?? "";
+    return guarded(
+      c,
+      "find PR",
+      () => name,
+      async () => {
+        if (parseTaskBranch(name, settings.prPrefixes) === undefined) {
+          throw new Refused(["not a task branch"]);
+        }
+        return { pull: (await facts.openPull(name)) ?? null };
+      },
+    );
+  });
+
   app.get("/github/issues/:number/controls", async (c) => {
     const number = Number(c.req.param("number"));
     return guarded(

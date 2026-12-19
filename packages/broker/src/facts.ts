@@ -41,7 +41,47 @@ const CheckRunsSchema = z.object({
   ),
 });
 
+const LabelledSchema = z.array(
+  z.object({
+    number: z.number(),
+    pull_request: z.object({}).loose().optional(),
+  }),
+);
+
+const IssueTextSchema = z.object({
+  title: z.string(),
+  body: z.string().nullable(),
+  comments: z.number(),
+});
+
+const CommentsSchema = z.array(
+  z.object({
+    user: z.object({ login: z.string() }).nullable(),
+    created_at: z.string(),
+    body: z.string().nullable().optional(),
+  }),
+);
+
+const OpenPullsSchema = z.array(
+  z.object({ number: z.number(), html_url: z.string() }),
+);
+
+/** What the planners read: the issue, and the owners' comments on it. */
+export interface IssueText {
+  title: string;
+  body: string;
+  /** Oldest first. Comments by anyone else are left out. */
+  ownerComments: { at: string; body: string }[];
+}
+
 export interface RepoFacts {
+  /** Open issues (no pull requests) with this label, whoever added it. */
+  openIssues(label: string): Promise<number[]>;
+  issueText(issue: number, owners: readonly string[]): Promise<IssueText>;
+  /** The open pull request from this repo's `branch`, if there is one. */
+  openPull(
+    branch: string,
+  ): Promise<{ number: number; html_url: string } | undefined>;
   labelEvents(issue: number): Promise<LabelEvent[]>;
   /** Whether the number is a pull request (GitHub numbers both alike). */
   isPull(issue: number): Promise<boolean>;
@@ -63,6 +103,47 @@ export function createRepoFacts(github: GitHub, repo: string): RepoFacts {
   }
 
   return {
+    openIssues: async (label) =>
+      (
+        await pages(
+          (page) =>
+            `/repos/${repo}/issues?state=open&labels=${encodeURIComponent(label)}&per_page=${String(PAGE)}&page=${String(page)}`,
+          (body) => LabelledSchema.parse(body),
+        )
+      )
+        .filter((issue) => issue.pull_request === undefined)
+        .map((issue) => issue.number),
+    issueText: async (issue, owners) => {
+      const path = `/repos/${repo}/issues/${String(issue)}`;
+      const { title, body, comments } = IssueTextSchema.parse(
+        await github.rest("GET", path),
+      );
+      const all =
+        comments === 0
+          ? []
+          : await pages(
+              (page) =>
+                `${path}/comments?per_page=${String(PAGE)}&page=${String(page)}`,
+              (reply) => CommentsSchema.parse(reply),
+            );
+      return {
+        title,
+        body: body ?? "",
+        ownerComments: all
+          .filter((c) => c.user !== null && owners.includes(c.user.login))
+          .map((c) => ({ at: c.created_at, body: c.body ?? "" })),
+      };
+    },
+    openPull: async (branch) => {
+      const owner = repo.split("/")[0] ?? "";
+      const [pull] = OpenPullsSchema.parse(
+        await github.rest(
+          "GET",
+          `/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`,
+        ),
+      );
+      return pull;
+    },
     labelEvents: (issue) =>
       pages(
         (page) =>

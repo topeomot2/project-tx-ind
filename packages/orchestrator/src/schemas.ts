@@ -1,0 +1,110 @@
+// What each agent role returns. These mirror the JSON schemas beside the
+// skills (.agents/v2/skills/*/*.schema.json), which the model is held to;
+// here the reply is parsed again, so the flow only sees checked values.
+import { z } from "zod";
+
+export const PlanSchema = z.object({
+  status: z.enum(["planned", "blocked"]),
+  plan: z.string(),
+  requirements: z.array(
+    z.object({
+      id: z.string(),
+      level: z.enum(["product", "module", "property", "integration"]),
+      behaviour: z.string(),
+      task: z.number().int().min(1),
+    }),
+  ),
+  safeguards: z.array(z.object({ rule: z.string(), reason: z.string() })),
+  reviewFocus: z.array(
+    z.object({
+      input: z.string(),
+      expected: z.string(),
+      coveredBy: z.string(),
+    }),
+  ),
+  rulings: z.array(
+    z.object({
+      kind: z.enum(["how", "what"]),
+      what: z.string(),
+      why: z.string(),
+      costIfWrong: z.string(),
+    }),
+  ),
+  blocked: z.object({ reason: z.string() }).nullable(),
+});
+export type Plan = z.infer<typeof PlanSchema>;
+
+export const JudgedPlanSchema = PlanSchema.extend({
+  divergences: z.array(
+    z.object({
+      kind: z.enum(["how", "what"]),
+      topic: z.string(),
+      planA: z.string(),
+      planB: z.string(),
+      decision: z.string(),
+      why: z.string(),
+    }),
+  ),
+  planPath: z.string(),
+  files: z.array(z.string()),
+  commit: z.string(),
+});
+export type JudgedPlan = z.infer<typeof JudgedPlanSchema>;
+
+export const WorkSchema = z.object({
+  status: z.enum(["done", "change_request", "stuck"]),
+  summary: z.string(),
+  requirements: z.array(
+    z.object({
+      id: z.string(),
+      status: z.enum(["green", "blocked", "not_started"]),
+      tests: z.array(z.string()),
+    }),
+  ),
+  safeguards: z.array(z.object({ rule: z.string(), where: z.string() })),
+  commits: z.array(z.object({ sha: z.string(), message: z.string() })),
+  changeRequests: z.array(
+    z.object({
+      target: z.string(),
+      problem: z.string(),
+      proposal: z.string(),
+    }),
+  ),
+  failures: z.array(
+    z.object({ check: z.string(), output: z.string(), tried: z.string() }),
+  ),
+});
+export type Work = z.infer<typeof WorkSchema>;
+
+const FindingSchema = z.object({
+  severity: z.enum(["blocker", "note"]),
+  category: z.enum([
+    "test",
+    "spec",
+    "correctness",
+    "security",
+    "rules",
+    "declined",
+  ]),
+  confidence: z.number(),
+  path: z.string(),
+  line: z.number(),
+  body: z.string(),
+  changeRequest: z.boolean(),
+});
+export type Finding = z.infer<typeof FindingSchema>;
+
+export const ReviewSchema = z.object({
+  verdict: z.enum(["approve", "changes"]),
+  summary: z.string(),
+  requirements: z.array(
+    z.object({
+      id: z.string(),
+      status: z.enum(["ok", "weak-test", "wrong-code", "missing"]),
+      note: z.string(),
+    }),
+  ),
+  findings: z.array(FindingSchema),
+  ownerReview: z.object({ needed: z.boolean(), reason: z.string() }),
+});
+export type Review = z.infer<typeof ReviewSchema>;

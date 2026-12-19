@@ -1,0 +1,78 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { parseEnv, parseFactory } from "./config.ts";
+
+const manifest = (orchestrator?: unknown) => ({
+  locked: { hard: ["docs/**"], light: ["specs/modules/**"] },
+  review: { minBlockerConfidence: 80 },
+  ...(orchestrator === undefined ? {} : { orchestrator }),
+});
+
+describe("factory.json", () => {
+  it("has a default for every setting", () => {
+    const { settings, locked, minBlockerConfidence } = parseFactory(manifest());
+    expect(locked).toEqual(["docs/**", "specs/modules/**"]);
+    expect(minBlockerConfidence).toBe(80);
+    expect(settings).toMatchObject({
+      autonomy: "review",
+      minutes: 120,
+      budgetUsd: 25,
+    });
+    expect(settings.maxTasks).toBeUndefined();
+    expect(settings.maxHeavy).toBeUndefined();
+  });
+
+  it("reads this repo's own manifest", () => {
+    const path = new URL("../../../factory.json", import.meta.url);
+    const json: unknown = JSON.parse(readFileSync(path, "utf8"));
+    expect(parseFactory(json).locked).toContain("docs/**");
+  });
+
+  it("refuses a setting it does not know, so a typo is not ignored", () => {
+    expect(() => parseFactory(manifest({ maxTask: 1 }))).toThrow("maxTask");
+    expect(() => parseFactory(manifest({ maxTasks: 0 }))).toThrow();
+  });
+
+  it("keeps the planners apart, and the reviewer from the implementer", () => {
+    const same = (a: string, b: string) => () =>
+      parseFactory(manifest({ models: { [a]: "m", [b]: "m" } }));
+    expect(same("plannerA", "plannerB")).toThrow("two planners");
+    expect(same("implementer", "reviewer")).toThrow("reviewer and implementer");
+    expect(same("judge", "reviewer")).not.toThrow();
+  });
+});
+
+describe("the environment", () => {
+  const good = {
+    FACTORY_STATE_DIR: "/state",
+    FACTORY_REPO_DIR: "/repo",
+    BROKER_URL: "https://broker.test/",
+    CREDENTIALS_DIRECTORY: "/creds",
+  };
+  const read = (path: string) => `${path}-${"x".repeat(32)}\n`;
+
+  it("starts in dry-run mode, with the tokens from their files", () => {
+    expect(parseEnv(good, read)).toEqual({
+      mode: "dry-run",
+      stateDir: "/state",
+      repoDir: "/repo",
+      brokerUrl: "https://broker.test",
+      orchestratorToken: `/creds/orchestrator-token-${"x".repeat(32)}`,
+      agentToken: `/creds/agent-token-${"x".repeat(32)}`,
+      spriteEnv: undefined,
+    });
+  });
+
+  it("names every bad variable", () => {
+    const bad = { ...good, FACTORY_MODE: "live", FACTORY_STATE_DIR: "state" };
+    expect(() => parseEnv(bad, read)).toThrow(
+      /FACTORY_MODE[\s\S]*FACTORY_STATE_DIR/,
+    );
+  });
+
+  it("refuses an empty token", () => {
+    expect(() => parseEnv(good, () => "\n")).toThrow(
+      "orchestrator-token credential is empty",
+    );
+  });
+});

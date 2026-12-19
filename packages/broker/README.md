@@ -54,6 +54,9 @@ reason as `[remote rejected]`. Fetches go through unchanged.
 | `POST /github/pulls`             | `{ issue, branch, title, body, draft }` | `branch` is `<PR prefix>/<issue>` (`PR_PREFIXES`, default `task`), the issue is owner-approved, base is `BASE_BRANCH`.                |
 | `POST /github/comments`          | `{ issue, body }`                       | An owner-approved issue, or a PR from a task branch of one.                                                                           |
 | `POST /github/labels`            | `{ issue, add, remove }`                | Only `BOT_LABELS` (default `needs-human`, `factory:working`); never a control label. Same targets as comments.                        |
+| `GET /github/issues`             |                                         | Numbers of the open issues labelled `approved`, whoever added the label.                                                              |
+| `GET /github/issues/:n`          |                                         | An owner-approved issue's title, body and owners' comments. Other people's comments are left out.                                     |
+| `GET /github/pulls?branch=`      |                                         | The open PR from a `<PR prefix>/<issue>` branch, or `null`.                                                                           |
 | `GET /github/issues/:n/controls` |                                         | The owner's controls, parsed strictly (below).                                                                                        |
 | `POST /github/merge`             | `{ pull, sha }`                         | An open task PR into `BASE_BRANCH` whose head is exactly `sha`, its issue owner-approved, every `REQUIRED_CHECKS` run green on `sha`. |
 
