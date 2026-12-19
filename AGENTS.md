@@ -22,6 +22,7 @@ lefthook.yml         git hooks: the rules below, checked on commit and push
 docs/GLOSSARY.md     the words we use, and the ones we don't
 docs/rules/          typescript.md, tdd.md, testing.md, automation.md
 .agents/skills/      write-specs, implement, review, tdd-contracts, codebase-design
+.agents/v2/          Factory v2 skills: plan, implement, review (used after cutover)
 LICENSES/            notices for adapted third-party text
 ```
 
