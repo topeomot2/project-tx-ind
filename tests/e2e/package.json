@@ -13,6 +13,7 @@
     "@repo/api": "workspace:*",
     "@repo/config": "workspace:*",
     "@repo/contracts": "workspace:*",
+    "@repo/run-env": "workspace:*",
     "@repo/services": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",

@@ -12,6 +12,7 @@ packages/config/     shared tsconfig, ESLint, Prettier, Vitest settings
 specs/product/       what callers can observe -> E2E tests (locked, hard)
 specs/modules/       one module's interface -> unit + property tests (locked, light)
 packages/services/   starts compose.yaml services for tests (Testcontainers)
+packages/run-env/    each E2E run's app ports and URLs, so runs can share a machine
 tests/e2e/           Playwright tests (locked)
 apps/*/src/testing/  shared test fakes, e.g. in-memory adapters (fill-only)
 red/                 red proofs: new tests failed before the code (red/<topic>.json)
@@ -23,6 +24,7 @@ lefthook.yml         git hooks: the rules below, checked on commit and push
 docs/GLOSSARY.md     the words we use, and the ones we don't
 docs/rules/          typescript.md, tdd.md, testing.md, automation.md
 .agents/skills/      write-specs, implement, review, tdd-contracts, codebase-design
+.agents/v2/          Factory v2 skills: plan, implement, review (used after cutover)
 LICENSES/            notices for adapted third-party text
 ```
 
