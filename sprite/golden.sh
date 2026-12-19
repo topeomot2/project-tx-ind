@@ -30,7 +30,8 @@ wait "$check"
 
 run_script scrub.sh --yes
 run_script check-clean.sh
-on_sprite -- rm -f /tmp/check-clean.sh
+# Uploads are owned by root.
+on_sprite -- sudo rm -f /tmp/check-clean.sh
 
 commit=$(on_sprite -- git -C "$REPO_ON_SPRITE" rev-parse --short HEAD)
 fly sprites checkpoint create --sprite "$SPRITE" --comment "golden $commit"
