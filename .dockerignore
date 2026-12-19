@@ -1,0 +1,9 @@
+# Keep the Docker build context small: images copy only what they name.
+**/node_modules
+.git
+.turbo
+**/coverage
+**/reports
+**/.stryker-tmp
+**/.env
+**/.env.*
