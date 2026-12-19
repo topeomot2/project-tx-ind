@@ -16,6 +16,7 @@ tests/e2e/           Playwright tests (locked)
 apps/*/src/testing/  shared test fakes, e.g. in-memory adapters (fill-only)
 red/                 red proofs: new tests failed before the code (red/<topic>.json)
 compose.yaml         services the apps need (Postgres)
+sprite/              builds the Factory v2 box on a Fly.io Sprite (locked)
 factory.json         manifest: apps, their services, locked paths
 lefthook.yml         git hooks: the rules below, checked on commit and push
 .claude/settings.json Claude Code hooks: the same rules, on every edit
