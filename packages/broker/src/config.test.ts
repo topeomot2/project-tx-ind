@@ -82,6 +82,22 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...valid, [name]: value })).toThrow(name);
   });
 
+  it("trims the Anthropic key", () => {
+    expect(
+      parseEnv({ ...valid, ANTHROPIC_API_KEY: "  sk-ant-x\n" })
+        .ANTHROPIC_API_KEY,
+    ).toBe("sk-ant-x");
+  });
+
+  it.each(["sk-ant\u00a0x", "sk ant", "sk-ant-\u200bx", ""])(
+    "refuses an Anthropic key that cannot go in a header: %j",
+    (key) => {
+      expect(() => parseEnv({ ...valid, ANTHROPIC_API_KEY: key })).toThrow(
+        "ANTHROPIC_API_KEY: must be printable ASCII with no spaces",
+      );
+    },
+  );
+
   it("refuses a missing key", () => {
     const rest: Record<string, string> = { ...valid };
     delete rest["ANTHROPIC_API_KEY"];

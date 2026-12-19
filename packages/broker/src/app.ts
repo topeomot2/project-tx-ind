@@ -325,10 +325,19 @@ export function createApp(deps: BrokerDeps): Hono {
       init.body = body;
     }
     const query = new URL(c.req.url).search;
-    const upstream = await deps.fetch(
-      `${settings.anthropicUpstream}${path}${query}`,
-      init,
-    );
+    let upstream: Response;
+    try {
+      upstream = await deps.fetch(
+        `${settings.anthropicUpstream}${path}${query}`,
+        init,
+      );
+    } catch {
+      // The error can quote request headers, so only its kind is logged.
+      record(c, "anthropic", `${c.req.method} ${path}`, "error", 502, [
+        "could not reach Anthropic",
+      ]);
+      return c.json({ error: "could not reach Anthropic" }, 502);
+    }
     record(
       c,
       "anthropic",
@@ -353,8 +362,16 @@ export function createApp(deps: BrokerDeps): Hono {
     path: string,
     body?: ArrayBuffer,
   ): Promise<Response> {
+    let token: string;
+    try {
+      token = await github.token();
+    } catch (error) {
+      const why =
+        error instanceof GitHubError ? error.message : "GitHub failed";
+      return c.text(`the broker could not sign in to GitHub: ${why}`, 502);
+    }
     const headers = new Headers({
-      authorization: `Basic ${Buffer.from(`x-access-token:${await github.token()}`).toString("base64")}`,
+      authorization: `Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
     });
     for (const name of [
       "accept",
@@ -367,10 +384,15 @@ export function createApp(deps: BrokerDeps): Hono {
     }
     const init: RequestInit = { method: c.req.method, headers };
     if (body !== undefined) init.body = body;
-    const upstream = await deps.fetch(
-      `${settings.gitUpstream}/${settings.repo}.git${path}`,
-      init,
-    );
+    let upstream: Response;
+    try {
+      upstream = await deps.fetch(
+        `${settings.gitUpstream}/${settings.repo}.git${path}`,
+        init,
+      );
+    } catch {
+      return c.text("the broker could not reach GitHub", 502);
+    }
     const out = new Headers();
     upstream.headers.forEach((value, name) => {
       if (!HOP_HEADERS.has(name.toLowerCase())) out.set(name, value);

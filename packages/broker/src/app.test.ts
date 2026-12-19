@@ -403,6 +403,67 @@ describe("Anthropic proxy", () => {
   });
 });
 
+describe("upstream failures", () => {
+  it("answers 502, not a crash, when Anthropic cannot be reached", async () => {
+    const failing = createApp({
+      settings,
+      github,
+      facts: createRepoFacts(github, settings.repo),
+      fetch: () => Promise.reject(new TypeError("invalid x-api-key header")),
+      log: (entry) => logs.push(entry),
+      now: () => new Date("2026-12-19T12:00:00Z"),
+    });
+    const response = await failing.request("/anthropic/v1/models", {
+      headers: { authorization: `Bearer ${AGENT}` },
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: "could not reach Anthropic",
+    });
+    expect(logs[0]).toMatchObject({ outcome: "error", status: 502 });
+  });
+
+  it("answers 502 when git cannot reach GitHub", async () => {
+    const failing = createApp({
+      settings,
+      github,
+      facts: createRepoFacts(github, settings.repo),
+      fetch: () => Promise.reject(new TypeError("network down")),
+      log: (entry) => logs.push(entry),
+      now: () => new Date("2026-12-19T12:00:00Z"),
+    });
+    const response = await failing.request(
+      "/git/info/refs?service=git-upload-pack",
+      {
+        headers: { authorization: `Bearer ${ORCH}`, "x-factory-event": "e" },
+      },
+    );
+    expect(response.status).toBe(502);
+    expect(await response.text()).toBe("the broker could not reach GitHub");
+  });
+
+  it("answers 502 when the App cannot get a token", async () => {
+    github.token = () =>
+      Promise.reject(
+        new GitHubError(401, "could not get an installation token (401)"),
+      );
+    const response = await call("/git/info/refs?service=git-upload-pack");
+    expect(response.status).toBe(502);
+    expect(await response.text()).toBe(
+      "the broker could not sign in to GitHub: could not get an installation token (401)",
+    );
+    expect(upstream).toHaveLength(0);
+  });
+
+  it("names any other token failure without its details", async () => {
+    github.token = () => Promise.reject(new Error("secret detail"));
+    const response = await call("/git/info/refs?service=git-upload-pack");
+    expect(await response.text()).toBe(
+      "the broker could not sign in to GitHub: GitHub failed",
+    );
+  });
+});
+
 describe("git push", () => {
   beforeEach(() => {
     github.label(1, "approved");

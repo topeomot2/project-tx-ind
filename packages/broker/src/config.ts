@@ -27,7 +27,11 @@ export const EnvSchema = z.object({
     .string()
     .transform((pem) => pem.replace(/\\n/g, "\n"))
     .refine((pem) => pem.includes("PRIVATE KEY-----"), "must be a PEM key"),
-  ANTHROPIC_API_KEY: z.string().min(1),
+  /** Trimmed, and refused at startup if it could not go in a header. */
+  ANTHROPIC_API_KEY: z
+    .string()
+    .trim()
+    .regex(/^[\x21-\x7e]+$/, "must be printable ASCII with no spaces"),
   /** The orchestrator's token: every endpoint. */
   BROKER_ORCHESTRATOR_TOKEN: token,
   /** The agents' token: the Anthropic proxy only. */
