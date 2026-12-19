@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// specs/modules/web.md: dev and preview on PORT (default 5173), so several
+// Dev and preview on PORT (default 5173, specs/modules/web.md), so several
 // runs can serve the app side by side. strictPort makes a taken port fail
 // the start instead of moving to another port the caller does not know.
 // The api's base URL comes from VITE_API_URL at build time (default
