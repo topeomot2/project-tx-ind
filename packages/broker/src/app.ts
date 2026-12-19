@@ -258,7 +258,10 @@ export function createApp(deps: BrokerDeps): Hono {
           status,
         );
       }
-      throw error;
+      // Anything else (a bad key, an unexpected reply): a 502 with no details,
+      // since an error message could quote a header or key.
+      record(c, action, target(), "error", 502, ["the broker failed"]);
+      return c.json({ error: "broker" }, 502);
     }
   }
 

@@ -1,7 +1,39 @@
 // The broker's settings, parsed once from the environment at startup. The
 // keys (GitHub App private key, Anthropic API key) exist only here, on the
 // machine that runs the broker, never on the factory box.
+import { createPrivateKey } from "node:crypto";
 import { z } from "zod";
+
+/**
+ * A PEM key as pasted: "\n" escapes become line breaks, and a key whose
+ * line breaks were turned into spaces (a one-line form field) is rebuilt.
+ */
+export function normalizePem(pem: string): string {
+  const unescaped = pem.replace(/\\n/g, "\n").trim();
+  const match =
+    /^(-----BEGIN [A-Z ]+-----)\s+([\s\S]+?)\s+(-----END [A-Z ]+-----)$/.exec(
+      unescaped,
+    );
+  if (
+    match?.[1] === undefined ||
+    match[2] === undefined ||
+    match[3] === undefined
+  ) {
+    return unescaped;
+  }
+  const body = match[2].replace(/\s+/g, "");
+  const lines = body.match(/.{1,64}/g) ?? [];
+  return [match[1], ...lines, match[3], ""].join("\n");
+}
+
+function readablePrivateKey(pem: string): boolean {
+  try {
+    createPrivateKey(pem);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const positiveInt = z.coerce.number().int().positive();
 
@@ -22,11 +54,12 @@ export const EnvSchema = z.object({
   GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "must be owner/name"),
   GITHUB_APP_ID: z.string().regex(/^\d+$/, "must be a number"),
   GITHUB_INSTALLATION_ID: z.string().regex(/^\d+$/, "must be a number"),
-  /** PEM, with literal "\n" allowed so it fits in one variable. */
+  /** PEM; "\n" escapes or spaces for line breaks are repaired. */
   GITHUB_APP_PRIVATE_KEY: z
     .string()
-    .transform((pem) => pem.replace(/\\n/g, "\n"))
-    .refine((pem) => pem.includes("PRIVATE KEY-----"), "must be a PEM key"),
+    .transform(normalizePem)
+    .refine((pem) => pem.includes("PRIVATE KEY-----"), "must be a PEM key")
+    .refine(readablePrivateKey, "is not a readable private key"),
   /** Trimmed, and refused at startup if it could not go in a header. */
   ANTHROPIC_API_KEY: z
     .string()

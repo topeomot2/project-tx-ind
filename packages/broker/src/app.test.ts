@@ -455,6 +455,27 @@ describe("upstream failures", () => {
     expect(upstream).toHaveLength(0);
   });
 
+  it("answers 502 without details when a GitHub action fails unexpectedly", async () => {
+    const broken: GitHub = {
+      token: () => Promise.reject(new Error("secret detail")),
+      rest: () => Promise.reject(new Error("secret detail")),
+    };
+    const failing = createApp({
+      settings,
+      github: broken,
+      facts: createRepoFacts(broken, settings.repo),
+      fetch: upstreamFetch,
+      log: (entry) => logs.push(entry),
+      now: () => new Date("2026-12-19T12:00:00Z"),
+    });
+    const response = await failing.request("/github/issues/4/controls", {
+      headers: { authorization: `Bearer ${ORCH}`, "x-factory-event": "e" },
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "broker" });
+    expect(JSON.stringify(logs)).not.toContain("secret detail");
+  });
+
   it("names any other token failure without its details", async () => {
     github.token = () => Promise.reject(new Error("secret detail"));
     const response = await call("/git/info/refs?service=git-upload-pack");

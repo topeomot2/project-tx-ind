@@ -1,12 +1,18 @@
+import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { parseEnv } from "./config.ts";
+import { normalizePem, parseEnv } from "./config.ts";
+
+const { privateKey: PEM } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: "pkcs1", format: "pem" },
+  publicKeyEncoding: { type: "spki", format: "pem" },
+});
 
 const valid = {
   GITHUB_REPO: "o/r",
   GITHUB_APP_ID: "1",
   GITHUB_INSTALLATION_ID: "2",
-  GITHUB_APP_PRIVATE_KEY:
-    "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+  GITHUB_APP_PRIVATE_KEY: PEM.trim().replace(/\n/g, "\\n"),
   ANTHROPIC_API_KEY: "sk-ant-x",
   BROKER_ORCHESTRATOR_TOKEN: "o".repeat(32),
   BROKER_AGENT_TOKEN: "a".repeat(32),
@@ -19,9 +25,7 @@ describe("parseEnv", () => {
     const env = parseEnv(valid);
     expect(env.OWNERS).toEqual(["owner", "other"]);
     expect(env.REQUIRED_CHECKS).toEqual(["Check", "Locks"]);
-    expect(env.GITHUB_APP_PRIVATE_KEY).toBe(
-      "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
-    );
+    expect(env.GITHUB_APP_PRIVATE_KEY).toBe(PEM);
     expect(env.PORT).toBe(8787);
     expect(env.BASE_BRANCH).toBe("main");
     expect(env.PUSH_PREFIXES).toEqual(["task", "wip", "shadow"]);
@@ -98,9 +102,46 @@ describe("parseEnv", () => {
     },
   );
 
+  it("repairs a private key whose line breaks became spaces", () => {
+    const oneLine = PEM.trim().replace(/\n/g, " ");
+    const env = parseEnv({ ...valid, GITHUB_APP_PRIVATE_KEY: oneLine });
+    expect(env.GITHUB_APP_PRIVATE_KEY).toBe(PEM);
+    expect(() => createPrivateKey(env.GITHUB_APP_PRIVATE_KEY)).not.toThrow();
+  });
+
+  it("refuses a private key that cannot be read", () => {
+    expect(() =>
+      parseEnv({
+        ...valid,
+        GITHUB_APP_PRIVATE_KEY:
+          "-----BEGIN RSA PRIVATE KEY-----\nnotakey\n-----END RSA PRIVATE KEY-----",
+      }),
+    ).toThrow("GITHUB_APP_PRIVATE_KEY: is not a readable private key");
+  });
+
   it("refuses a missing key", () => {
     const rest: Record<string, string> = { ...valid };
     delete rest["ANTHROPIC_API_KEY"];
     expect(() => parseEnv(rest)).toThrow("ANTHROPIC_API_KEY");
+  });
+});
+
+describe("normalizePem", () => {
+  it("keeps a well-formed key as it is", () => {
+    expect(normalizePem(PEM)).toBe(PEM);
+  });
+  it("turns \\n escapes into line breaks", () => {
+    expect(normalizePem(PEM.replace(/\n/g, "\\n"))).toBe(PEM);
+  });
+  it("leaves text with no PEM armour alone, trimmed", () => {
+    expect(normalizePem("  not a key  ")).toBe("not a key");
+  });
+  it("wraps the body at 64 characters", () => {
+    const body = "A".repeat(130);
+    expect(
+      normalizePem(`-----BEGIN X KEY----- ${body} -----END X KEY-----`),
+    ).toBe(
+      `-----BEGIN X KEY-----\n${"A".repeat(64)}\n${"A".repeat(64)}\nAA\n-----END X KEY-----\n`,
+    );
   });
 });
