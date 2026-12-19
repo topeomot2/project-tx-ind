@@ -1,8 +1,6 @@
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { asData, buildPrompt } from "./prompts.ts";
-
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
+import { REPO_ROOT } from "./testing/repo.ts";
 
 describe("untrusted text", () => {
   it("sits in a tag it cannot close, since nobody can guess it", () => {
@@ -30,7 +28,7 @@ describe("prompts", () => {
   ] as const)(
     "%s gets its skill, its name, its inputs and a reply schema",
     (role, name, checks) => {
-      const { text, schema } = buildPrompt(repo, role, input);
+      const { text, schema } = buildPrompt(REPO_ROOT, role, input);
       expect(text).not.toMatch(/^---/);
       expect(text).toContain(`You are the **${name}**`);
       expect(text).toContain("- Issue: #7");
@@ -43,8 +41,8 @@ describe("prompts", () => {
   );
 
   it("tells the judge's schema from the planners'", () => {
-    expect(buildPrompt(repo, "judge", input).schema).not.toEqual(
-      buildPrompt(repo, "plannerA", input).schema,
+    expect(buildPrompt(REPO_ROOT, "judge", input).schema).not.toEqual(
+      buildPrompt(REPO_ROOT, "plannerA", input).schema,
     );
   });
 });

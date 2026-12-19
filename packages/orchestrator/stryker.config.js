@@ -1,8 +1,15 @@
 import base from "@repo/config/stryker";
 
-// cli.ts only wires real dependencies together; the logic it starts is in
-// the tested modules.
+// Not mutated: cli.ts only wires real dependencies together, and the others
+// drive real git and processes, whose tests are too slow to repeat for every
+// mutant (vitest.stryker.config.ts). `pnpm test` still runs all of them.
 export default {
   ...base,
-  mutate: ["src/**/*.ts", "!src/**/*.test.ts", "!src/cli.ts"],
+  vitest: { configFile: "vitest.stryker.config.ts" },
+  mutate: [
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/testing/**",
+    "!src/{cli,exec,processes,task,worker,worktree}.ts",
+  ],
 };

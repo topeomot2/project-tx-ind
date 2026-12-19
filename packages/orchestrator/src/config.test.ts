@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseEnv, parseFactory } from "./config.ts";
+import { REPO_ROOT } from "./testing/repo.ts";
 
 const manifest = (orchestrator?: unknown) => ({
   locked: { hard: ["docs/**"], light: ["specs/modules/**"] },
@@ -23,7 +25,7 @@ describe("factory.json", () => {
   });
 
   it("reads this repo's own manifest", () => {
-    const path = new URL("../../../factory.json", import.meta.url);
+    const path = join(REPO_ROOT, "factory.json");
     const json: unknown = JSON.parse(readFileSync(path, "utf8"));
     expect(parseFactory(json).locked).toContain("docs/**");
   });

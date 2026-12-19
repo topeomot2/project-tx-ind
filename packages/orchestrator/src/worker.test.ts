@@ -1,0 +1,119 @@
+// The worker with real git, SQLite and processes; only the agents, GitHub
+// and Docker are faked. Also: recovery, limits and stopping.test.ts.
+import { readdirSync, readFileSync, utimesSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { plan, review, type Session } from "./testing/agents.ts";
+import { addTask, createDeps, pnpmCalls } from "./testing/factory.ts";
+import { write } from "./testing/repo.ts";
+import { never, setup } from "./testing/setup.ts";
+import { commit } from "./testing/team.ts";
+import { work } from "./worker.ts";
+
+describe("a dry run", () => {
+  it("takes a task from its issue through the review, with real commits", async () => {
+    const { repo, roles, tree, git, agents } = setup();
+    const deps = createDeps(repo.root, agents());
+    addTask(deps);
+    await work(deps, never);
+    expect(deps.db.task(7)).toMatchObject({
+      state: "done",
+      reason: "approved by the reviewer; a dry run pushes nothing",
+    });
+    expect(roles.toSorted()).toEqual([
+      "implementer",
+      "judge",
+      "plannerA",
+      "plannerB",
+      "reviewer",
+    ]);
+    expect(git("log", "--format=%s", "origin/main..HEAD").split("\n")).toEqual([
+      "Add src/thing.ts",
+      "Record the owner's approval of #7 in its specs",
+      "Add plans/issue-7.md",
+      "Add specs/product/accounts.md",
+    ]);
+    const spec = readFileSync(join(tree, "specs/product/accounts.md"), "utf8");
+    expect(spec).toContain("status: approved\nissue: 7");
+    expect(spec).not.toContain("[draft]");
+    expect(repo.remoteHead("*")).toBe(repo.remoteHead("main"));
+
+    expect(pnpmCalls(repo.root)).toEqual([
+      "install --frozen-lockfile",
+      "check",
+      "format:check",
+      "check",
+      "install --frozen-lockfile",
+      "format:check",
+      "check",
+      "check:spec-ids",
+      "check:todos",
+      "test:integration",
+      "test:e2e",
+      "--silent mutation:targets",
+      "check:owner-review",
+    ]);
+    const runs = deps.db.agentRuns(7);
+    expect(runs.every((run) => run.outcome === "ok")).toBe(true);
+    expect(deps.db.spent(7, 1)).toEqual({ usd: 1.25, tokens: 1000 });
+    expect(deps.db.leases()).toEqual([]);
+    expect(readdirSync(join(repo.root, "state/transcripts"))).toHaveLength(5);
+  });
+
+  it("gives agents the broker's agent token and no other", async () => {
+    const { repo, agents } = setup();
+    let env: Session["options"]["env"];
+    const deps = createDeps(
+      repo.root,
+      agents({
+        reviewer: (session) => {
+          env = session.options.env;
+          return review();
+        },
+      }),
+    );
+    addTask(deps);
+    await work(deps, never);
+    expect(env?.["ANTHROPIC_AUTH_TOKEN"]).toBe("agent-token-value");
+    expect(env?.["ANTHROPIC_BASE_URL"]).toMatch(/\/anthropic$/);
+    expect(JSON.stringify(env)).not.toContain("orchestrator-token-value");
+  });
+
+  it("runs two tasks at once, each in its own worktree", async () => {
+    const { repo, agents } = setup();
+    const deps = createDeps(
+      repo.root,
+      agents({
+        judge: (session) => {
+          const issue = /Issue: #(\d+)/.exec(session.prompt)?.[1] ?? "";
+          commit(session, `plans/issue-${issue}.md`, "# plan\n");
+          return {
+            ...plan(),
+            divergences: [],
+            planPath: `plans/issue-${issue}.md`,
+            files: [],
+            commit: "x",
+          };
+        },
+      }),
+    );
+    addTask(deps);
+    addTask(deps, { issue: 8 });
+    await work(deps, never);
+    expect(deps.db.tasks("done")).toHaveLength(2);
+  });
+});
+
+describe("housekeeping", () => {
+  it("deletes transcripts after 30 days", async () => {
+    const { repo, agents } = setup();
+    const deps = createDeps(repo.root, agents());
+    const folder = join(repo.root, "state/transcripts");
+    write(folder, "old.jsonl", "x");
+    write(folder, "new.jsonl", "x");
+    const old = new Date(Date.now() - 31 * 24 * 3600_000);
+    utimesSync(join(folder, "old.jsonl"), old, old);
+    await work(deps, never);
+    expect(readdirSync(folder)).toEqual(["new.jsonl"]);
+  });
+});

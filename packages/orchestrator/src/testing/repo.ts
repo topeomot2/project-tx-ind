@@ -1,10 +1,20 @@
 // A real git repository for tests: a bare one that stands in for GitHub
 // behind the broker, and the factory's clone of it.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { childEnv } from "../exec.ts";
+
+/** This repo's root, also from Stryker's copy of the package inside it. */
+export const REPO_ROOT = (() => {
+  let directory = import.meta.dirname;
+  while (!existsSync(join(directory, "pnpm-workspace.yaml"))) {
+    if (dirname(directory) === directory) throw new Error("no repo root");
+    directory = dirname(directory);
+  }
+  return directory;
+})();
 
 export interface TestRepo {
   root: string;

@@ -88,7 +88,7 @@ const FindingSchema = z.object({
   ]),
   confidence: z.number(),
   path: z.string(),
-  line: z.number(),
+  line: z.number().int(),
   body: z.string(),
   changeRequest: z.boolean(),
 });
