@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plan (judge)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "plan",
+    "requirements",
+    "safeguards",
+    "reviewFocus",
+    "rulings",
+    "blocked",
+    "divergences",
+    "planPath",
+    "files",
+    "commit"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["planned", "blocked"]
+    },
+    "plan": {
+      "type": "string",
+      "description": "The whole plan document, Markdown"
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "level", "behaviour", "task"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"
+          },
+          "level": {
+            "type": "string",
+            "enum": ["product", "module", "property", "integration"]
+          },
+          "behaviour": {
+            "type": "string"
+          },
+          "task": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "reviewFocus": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["input", "expected", "coveredBy"],
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "coveredBy": {
+            "type": "string",
+            "description": "Requirement ID or 'safeguard' that pins it"
+          }
+        }
+      }
+    },
+    "rulings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "what", "why", "costIfWrong"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["how", "what"]
+          },
+          "what": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "costIfWrong": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "blocked": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reason"],
+          "properties": {
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null unless status is blocked"
+    },
+    "divergences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "topic", "planA", "planB", "decision", "why"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["how", "what"]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "planA": {
+            "type": "string"
+          },
+          "planB": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "planPath": {
+      "type": "string"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Every file the judge created or changed"
+    },
+    "commit": {
+      "type": "string",
+      "description": "SHA of the judge's commit, empty when blocked"
+    },
+    "safeguards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "reason"],
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
