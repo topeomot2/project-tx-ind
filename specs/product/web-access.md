@@ -17,8 +17,9 @@ The api allows the web app origins it is told about, and no others.
 
 The api reads the allowed origins from `WEB_ORIGINS`, a comma-separated
 list such as `http://localhost:5173,https://app.example.com`. The E2E
-tests run the web app on `http://localhost:5173` and the api on
-`http://localhost:3000`, so every web test also checks this spec.
+tests run the web app and the api on two different ports of `localhost`,
+chosen for each run (`@repo/run-env`), so they are two origins and every
+web test also checks this spec.
 
 ### ACCESS-1: An allowed origin may call the api
 

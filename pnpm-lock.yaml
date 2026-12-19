@@ -504,6 +504,21 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(yaml@2.9.1))
 
+  packages/run-env:
+    devDependencies:
+      '@repo/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      eslint:
+        specifier: 'catalog:'
+        version: 10.15.0
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
   packages/services:
     dependencies:
       testcontainers:
@@ -537,6 +552,9 @@ importers:
       '@repo/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@repo/run-env':
+        specifier: workspace:*
+        version: link:../../packages/run-env
       '@repo/services':
         specifier: workspace:*
         version: link:../../packages/services

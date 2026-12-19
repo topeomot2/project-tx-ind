@@ -61,7 +61,10 @@ inner loop.
 - Use only the apps' interface: HTTP via the `request` fixture, UI via
   `page`. Never import app code; shared shapes come from `@repo/contracts`.
 - `pnpm test:e2e` starts the services, then Playwright starts the apps
-  (`webServer` in `playwright.config.ts`).
+  (`webServer` in `playwright.config.ts`). Each run gets its own app
+  ports and URLs from `@repo/run-env`, so several runs can share one
+  machine. Tests read them from `E2E_API_URL` and `E2E_WEB_URL`; never
+  write a port into a test.
 - No fixed waits (`waitForTimeout`). Wait for a condition or a response.
 - Each test sets up its own data and does not depend on another test.
 
