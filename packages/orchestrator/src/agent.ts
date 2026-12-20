@@ -135,7 +135,9 @@ export async function runAgent(query: Query, run: AgentRun): Promise<AgentEnd> {
       end.error = new Transient("the agent ended without a result");
     }
   } catch (error) {
-    end.error = new Transient(
+    // The SDK also throws after a result that is an error: that result says
+    // why, and whether another try can help.
+    end.error ??= new Transient(
       `the agent session broke: ${messageOf(error)}\n${complaint}`.trim(),
     );
   } finally {

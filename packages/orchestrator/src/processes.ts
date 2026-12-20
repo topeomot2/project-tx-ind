@@ -53,19 +53,37 @@ export function delegatedCgroup(
   return join(mount, dirname(path));
 }
 
+/**
+ * `work`, where a call for a key whose last call has not ended joins that
+ * one. An aborted session is killed by its signal and by its own end at the
+ * same time, and the second must not trip over what the first removed.
+ */
+export function joined(
+  work: (key: string) => Promise<void>,
+): (key: string) => Promise<void> {
+  const running = new Map<string, Promise<void>>();
+  return (key) => {
+    const current = running.get(key);
+    if (current !== undefined) return current;
+    const run = work(key).finally(() => running.delete(key));
+    running.set(key, run);
+    return run;
+  };
+}
+
 export function cgroupProcesses(root: string): Processes {
   try {
     writeFileSync(join(root, "cgroup.subtree_control"), "+memory");
   } catch {
     // Only the memory peaks need it.
   }
-  async function killDirectory(directory: string): Promise<void> {
+  const killDirectory = joined(async (directory) => {
     if (!existsSync(directory)) return;
     writeFileSync(join(directory, "cgroup.kill"), "1");
     const events = join(directory, "cgroup.events");
     while (/^populated 1$/m.test(readFileSync(events, "utf8"))) await sleep(20);
     rmdirSync(directory);
-  }
+  });
 
   return {
     group: (id) => {

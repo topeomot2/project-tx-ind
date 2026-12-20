@@ -119,6 +119,15 @@ describe("an agent session", () => {
     expect(end.costUsd).toBe(0.25);
   });
 
+  it("does not take a spent budget for a broken session", async () => {
+    const spent = result(undefined, { subtype: "error_max_budget_usd" });
+    const end = await runAgent(async function* () {
+      yield await Promise.resolve(spent);
+      throw new Error("Reached maximum budget");
+    }, run());
+    expect(end.error).toEqual(new Blocked("the spend budget ran out"));
+  });
+
   it.each([
     [[result(undefined)], "no structured output"],
     [

@@ -7,6 +7,7 @@ import { childEnv, createExec } from "./exec.ts";
 import {
   createProcesses,
   delegatedCgroup,
+  joined,
   treeProcesses,
 } from "./processes.ts";
 
@@ -94,6 +95,20 @@ describe("running a command", () => {
     await expect(exec("no-such-program", [], options)).rejects.toThrow(
       "ENOENT",
     );
+  });
+});
+
+describe("killing a group twice at once", () => {
+  it("does the work once, and again only after it ended", async () => {
+    const done: string[] = [];
+    const kill = joined(async (key) => {
+      await sleep(5);
+      done.push(key);
+    });
+    await Promise.all([kill("a"), kill("a"), kill("b")]);
+    expect(done).toEqual(["a", "b"]);
+    await kill("a");
+    expect(done).toEqual(["a", "b", "a"]);
   });
 });
 
