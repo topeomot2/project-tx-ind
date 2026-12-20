@@ -179,7 +179,7 @@ a scripted `Response`, and `baseUrl: "/api"`.
 - **Input:** `changePassword("T", { currentPassword: "correct horse battery", newPassword: "tr0ub4dor & 3 more" })`; the fake answers `200` with a valid `Session`, then `401` with `code: "invalid_credentials"`, then `401` with `code: "unauthenticated"`, then `400` with `code: "validation_failed"`
 - **Expected:** one `PUT /api/users/me/password` with `content-type: application/json`, `authorization: Bearer T` and that body as JSON; `{ ok: true, value: <that Session> }`, then `{ ok: false, code: "invalid_credentials" }`, then `{ ok: false, code: "unauthenticated" }`, then `{ ok: false, code: "validation_failed" }`
 
-### WCL-18: Update name sends the body and the token [draft]
+### WCL-18: Update name sends the body and the token
 
 - **Input:** `updateName("T", { name: "Ada King" })`; the fake answers
   `200` with a valid `User`, then `401` with `code: "unauthenticated"`,
@@ -208,7 +208,7 @@ is not in its row of the tables above, the method rejects with an
 
 An invariant. For `changePassword`, every status from 200 to 599 that is not in its row of the tables above, a `401` whose body is not an `ApiError` with `code` `invalid_credentials` or `unauthenticated`, and a `200` whose body is not a `Session`, make the method reject with an `Error`.
 
-### WCL-19: Unexpected answers throw for update name [draft]
+### WCL-19: Unexpected answers throw for update name
 
 An invariant. For `updateName`, every status from 200 to 599 other than
 `200`, `400` and `401`, and a `200` whose body is not a `User`, make the

@@ -145,7 +145,7 @@ who is calling.
 - **Then** it gets status `401` and an `ApiError` with
   `code: "unauthenticated"`
 
-### USER-15: A logged-in user can change their name [draft]
+### USER-15: A logged-in user can change their name
 
 In USER-15 to USER-18, "Ada" is a verified account for `Ada Lovelace`
 with the password `correct horse battery`. A name follows the same rules
@@ -160,7 +160,7 @@ as at registering: outer spaces are trimmed, then 1 to 100 characters.
   `T1` and with `T2`; `GET /users/me/about` gives `name: "Ada King"` and
   the same About Me as before; `correct horse battery` still logs in
 
-### USER-16: The new name must follow the name rules [draft]
+### USER-16: The new name must follow the name rules
 
 - **Given** Ada is logged in with token `T`
 - **When** a caller sends `PUT /users/me/name` with token `T` and a
@@ -169,7 +169,7 @@ as at registering: outer spaces are trimmed, then 1 to 100 characters.
   `code: "validation_failed"`, and `GET /users/me` still gives
   `Ada Lovelace`; a `name` of 100 characters gets `200`
 
-### USER-17: Changing the name cannot change anything else [draft]
+### USER-17: Changing the name cannot change anything else
 
 - **Given** Ada is logged in with token `T`
 - **When** a caller sends `PUT /users/me/name` with token `T` and
@@ -179,7 +179,7 @@ as at registering: outer spaces are trimmed, then 1 to 100 characters.
   name, email and About Me are unchanged and `correct horse battery`
   still logs in
 
-### USER-18: Changing the name needs a valid session [draft]
+### USER-18: Changing the name needs a valid session
 
 - **Given** the api is running
 - **When** a caller sends `PUT /users/me/name` with a valid body and no

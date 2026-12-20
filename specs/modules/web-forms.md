@@ -110,7 +110,7 @@ contract. Its message is the register form's name message,
 - **Input:** `{ currentPassword: "correct horse battery", newPassword: "tr0ub4dor & 3 more", confirmPassword: "tr0ub4dor & 3 more" }`; then `{ currentPassword: "", newPassword: "p".repeat(14), confirmPassword: "something else entirely" }`; then the first form with `confirmPassword: "tr0ub4dor & 3 mor"`; then the first form with `newPassword` and `confirmPassword` both `"🔑".repeat(15)`
 - **Expected:** `{}`; all three messages, under `currentPassword`, `newPassword` and `confirmPassword`; `{ confirmPassword: <match message> }`; `{}`
 
-### WFORM-10: The change name form checks the name [draft]
+### WFORM-10: The change name form checks the name
 
 - **Input:** `nameErrors({ name: "Ada King" })`; with `"   "`; with 100
   `"a"`s; with 101 `"a"`s

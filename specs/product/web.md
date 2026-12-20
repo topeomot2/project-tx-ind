@@ -209,7 +209,7 @@ The tracer bullet.
 - **When** they press "About me" in the menu, then go back with the browser's back button, then press "Log out"
 - **Then** the document title is `About me · Project TX`, then `Home · Project TX`, then `Log in · Project TX`, without a reload of the page
 
-### WEB-24: A logged-in visitor can change their name [draft]
+### WEB-24: A logged-in visitor can change their name
 
 The tracer bullet.
 
@@ -217,19 +217,19 @@ The tracer bullet.
 - **When** they press the button "Change name", replace the text in "Name" with `Ada King` and press "Save"
 - **Then** the button takes them to `/change-name` with the heading "Change name", the document title `Change name · Project TX` and the text box "Name" holding `Ada Lovelace`; after "Save" they are on `/personal-details`, which shows `Ada King`; `/about-me` shows `Ada King`, and `/` shows "Welcome, Ada King", also after a reload
 
-### WEB-25: The change name form checks the name before sending [draft]
+### WEB-25: The change name form checks the name before sending
 
 - **Given** a visitor is logged in as Ada and on `/change-name`
 - **When** they replace the name with three spaces and press "Save"; then with 101 characters and press "Save"
 - **Then** each time they stay on `/change-name` and see "Enter a name of 1 to 100 characters." next to the field; nothing is sent, so `/personal-details` still shows `Ada Lovelace`
 
-### WEB-26: The change name page needs a session that still works [draft]
+### WEB-26: The change name page needs a session that still works
 
 - **Given** a visitor who has not logged in; and Ada logged in in two browsers, A and B, with B on `/change-name`
 - **When** the first visitor opens `/change-name`; and Ada presses "Log out" in A, then replaces the name with `Ada King` in B and presses "Save"
 - **Then** the first visitor and B are each sent to `/login` and see the heading "Log in"; after logging in again, Ada's name is still `Ada Lovelace`
 
-### WEB-27: A failing api shows a general error on the change name page [draft]
+### WEB-27: A failing api shows a general error on the change name page
 
 - **Given** a visitor is logged in as Ada and on `/change-name`, and the api answers `PUT /users/me/name` with status `500`
 - **When** they replace the name with `Ada King` and press "Save"

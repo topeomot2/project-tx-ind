@@ -192,7 +192,7 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
   `email: "ada@example.com"` added
 - **Expected:** valid; invalid
 
-### UCON-19: UpdateNameRequest holds only a valid name [draft]
+### UCON-19: UpdateNameRequest holds only a valid name
 
 - **Input:** `{ name: "  Ada King  " }`; `{ name: "" }`; `{ name: "   " }`;
   a name of 100 `"a"`s; of 101 `"a"`s; `{}`; `{ name: "Eve" }` plus

@@ -248,7 +248,7 @@ their link.
   token after it has expired
 - **Expected:** `{ ok: false, code: "unauthenticated" }` each time
 
-### ACC-22: Update name replaces the name and keeps the session [draft]
+### ACC-22: Update name replaces the name and keeps the session
 
 - **Input:** register Ada with `aboutMe: "I write notes."` and log in;
   `updateName(token, { name: "Ada King" })`; then `authenticate(token)`,
@@ -257,13 +257,13 @@ their link.
   `name: "Ada King"`; the same `User`;
   `{ name: "Ada King", aboutMe: "I write notes." }`; `ok` with a `Session`
 
-### ACC-23: Update name changes only that user's name [draft]
+### ACC-23: Update name changes only that user's name
 
 - **Input:** users A and B log in; A calls `updateName` with `"New A"`;
   `authenticate` with B's token
 - **Expected:** B's `User` with the name B registered with
 
-### ACC-24: Update name needs a valid token [draft]
+### ACC-24: Update name needs a valid token
 
 - **Input:** `updateName` with `"not-a-jwt"`, and with a token after it
   has expired

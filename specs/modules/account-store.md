@@ -154,7 +154,7 @@ each other.
 - **Expected:** `takeVerification("old")` is `undefined`; `takeVerification("live")` and `takeVerification("new")` each give `a`'s user id; `takeVerification("b-old")` still gives `b`'s user id
 - **Why:** only the user's own expired links go; a link that has not expired yet, and other users' links, stay.
 
-### STORE-16: setName replaces the name and nothing else [draft]
+### STORE-16: setName replaces the name and nothing else
 
 - **Input:** insert two users, the first with `"h1"` and
   `aboutMe: "Sixteen"`; `setName(<first id>, "New Name")`; find both by
