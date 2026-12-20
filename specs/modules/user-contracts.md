@@ -205,6 +205,9 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - **Expected:** invalid, invalid, invalid, valid; invalid, invalid, valid, valid
 - **Why:** Postgres cannot store U+0000 in a text column. It can store every other control character.
 
+UCON-18 is an approved invariant that says length alone decides. It
+changes to:
+
 ## Invariants
 
 ### UCON-9: Length alone decides whether a password follows the rules

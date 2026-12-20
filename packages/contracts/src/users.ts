@@ -16,14 +16,19 @@ export const PasswordSchema = z
     error: "A password has 15 to 128 characters.",
   });
 
+/**
+ * A user's display name (`NameSchema`): 1 to 100 characters after trimming
+ * outer spaces; any characters but U+0000; not unique.
+ *
+ * An About Me (`AboutMeTextSchema`): plain text, outer spaces trimmed, then
+ * at most 1000 characters, counted as Unicode code points; any characters
+ * but U+0000. Empty means none.
+ */
+
 /** Postgres cannot store U+0000 in a text column. */
 const holdsNoNull = (text: string): boolean =>
   !text.includes(String.fromCharCode(0));
 
-/**
- * A user's display name: 1 to 100 characters after trimming outer spaces.
- * Any characters but U+0000; not unique.
- */
 export const NameSchema = z
   .string()
   .trim()
@@ -33,11 +38,6 @@ export const NameSchema = z
     error: "A name cannot hold a null character.",
   });
 
-/**
- * An About Me: plain text, outer spaces trimmed, then at most 1000
- * characters, counted as Unicode code points; any characters but U+0000.
- * Empty means none.
- */
 export const AboutMeTextSchema = z
   .string()
   .trim()
