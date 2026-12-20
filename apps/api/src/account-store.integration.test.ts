@@ -363,4 +363,7 @@ describe("Postgres account store", () => {
     expect(foundSecond).toEqual(second);
     expect(aboutMe).toBe("Sixteen");
   });
+
+  it.todo("STORE-17: a verification is stored only while the user has room");
+  it.todo("STORE-18: calls at the same time cannot pass the limit together");
 });

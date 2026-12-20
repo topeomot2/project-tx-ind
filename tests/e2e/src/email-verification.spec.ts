@@ -147,3 +147,6 @@ test("VERIFY-6: asking for a link does not say whether an account exists", async
   expect(await emailsTo(request, nobody)).toHaveLength(0);
   expect(await emailsTo(request, verifiedEmail)).toHaveLength(1);
 });
+
+test.fixme("VERIFY-7: an account gets at most 5 links an hour", () =>
+  undefined);

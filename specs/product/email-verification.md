@@ -1,6 +1,7 @@
 ---
 id: VERIFY
 status: approved
+issue: 87
 contracts:
   [ApiError, RegisterRequest, VerifyEmailRequest, ResendVerificationRequest]
 ---
@@ -12,6 +13,12 @@ contracts:
 The api must know that an email address is real and belongs to the person
 who registered it, before that person can log in. Registering sends a link
 to the address; opening the link proves it.
+
+Anyone can ask for a new link for any address, so without a limit a
+script could flood an inbox. An account gets at most 5 links within an
+hour, the one sent on registering included. Asking again after that sends
+nothing, and the answer stays `202` with no body, so it says nothing
+about the account (VERIFY-6).
 
 ## Requirements
 
@@ -67,10 +74,17 @@ Tests read the email from the mail catcher (Mailpit) in `compose.yaml`.
 Links expire 24 hours after they are sent; that is checked in
 `specs/modules/verification.md`, because an E2E test cannot wait a day.
 
+### VERIFY-7: An account gets at most 5 links an hour
+
+- **Given** a user registered a fresh email, which sent the first link, and has not verified; another user did the same with another email
+- **When** a caller asks for a new link for the first email 6 times, one after the other, in changing case
+- **Then** every answer is status `202` with no body; exactly 5 emails have reached the address in all, the one from registering included; the link in the fifth email verifies the email; asking once for the other email still sends it a second email
+
+When an hour has passed, links are sent again; that is checked in `specs/modules/verification.md`, because an E2E test cannot wait an hour.
+
 ## Out of scope
 
 - Changing the email address after registering.
-- Limits on how often a link can be asked for.
 - HTML emails, templates and translations.
 - Sending through a real email provider in tests.
 
@@ -92,3 +106,14 @@ Answered by Temitope, 2026-11-28:
   Mailpit from `compose.yaml`; a real provider is set up at deployment.
 - Accounts that existed before this change count as not verified; they
   can ask for a link (VERIFY-5).
+
+Answered with issue #87:
+
+- The limit is 5 links an hour for each account, not one a minute:
+  VERIFY-5 and WEB-13 ask for a new link right after registering, and
+  that must keep working.
+- The answer does not say that the limit was reached, so it does not
+  reveal that the account exists. The web app therefore still shows "We
+  sent a new link." (WEB-13).
+- There is no limit for each caller or IP address, and no limit on
+  registering. Those are separate work.

@@ -116,4 +116,8 @@ describe("email verification", () => {
     expect(token).not.toBe("");
     expect(JSON.stringify(store.received)).not.toContain(token);
   });
+
+  it.todo("EVER-8: resend sends at most 5 links within an hour");
+  it.todo("EVER-9: a link stops counting after an hour");
+  it.todo("EVER-10: one user's links do not count for another");
 });
