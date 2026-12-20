@@ -3,6 +3,7 @@ import type { ApiClient } from "./client.ts";
 import { Menu } from "./Menu.tsx";
 import { usePath } from "./navigation.ts";
 import { AboutMePage } from "./pages/AboutMePage.tsx";
+import { ChangeNamePage } from "./pages/ChangeNamePage.tsx";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage.tsx";
 import { LogInPage } from "./pages/LogInPage.tsx";
 import { NotFoundPage } from "./pages/NotFoundPage.tsx";
@@ -34,6 +35,7 @@ const pageNames: Readonly<Record<string, string>> = {
   "/about-me": "About me",
   "/personal-details": "Edit personal details",
   "/change-password": "Change password",
+  "/change-name": "Change name",
 };
 
 /** The pages of specs/product/web.md and about-me.md, by path. */
@@ -61,6 +63,8 @@ export function App({ client, session, themeChoice, onThemeChoice }: AppProps) {
           <PersonalDetailsPage client={client} session={session} />
         ) : path === "/change-password" ? (
           <ChangePasswordPage client={client} session={session} />
+        ) : path === "/change-name" ? (
+          <ChangeNamePage client={client} session={session} />
         ) : path === "/" ? (
           <WelcomePage client={client} session={session} />
         ) : (

@@ -8,7 +8,8 @@ import { useSignedInData } from "./useSignedInData.ts";
 
 /**
  * Edit personal details: the name and email are shown, not editable; only
- * the About Me can change (specs/product/about-me.md).
+ * the About Me can change here (specs/product/about-me.md). "Change name"
+ * opens /change-name (specs/product/web.md).
  */
 export function PersonalDetailsPage({
   client,
@@ -50,6 +51,14 @@ export function PersonalDetailsPage({
         <dt>Email</dt>
         <dd>{loaded.value.email}</dd>
       </dl>
+      <button
+        type="button"
+        onClick={() => {
+          navigate("/change-name");
+        }}
+      >
+        Change name
+      </button>
       <AboutMeForm
         client={client}
         session={session}
