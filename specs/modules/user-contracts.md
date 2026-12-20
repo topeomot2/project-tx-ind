@@ -13,6 +13,7 @@ contracts:
     ResendVerificationRequest,
     AboutMe,
     UpdateAboutMeRequest,
+    UpdateNameRequest,
   ]
 ---
 
@@ -48,6 +49,7 @@ Everything a caller must know to use this module. Tests use only this.
 | `AboutMeTextSchema`               | schema | An About Me, as text                       |
 | `AboutMeSchema`                   | schema | Body of a `/users/me/about` answer         |
 | `UpdateAboutMeRequestSchema`      | schema | Body of `PUT /users/me/about`              |
+| `UpdateNameRequestSchema`         | schema | Body of `PUT /users/me/name`               |
 
 Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 `NameSchema`, `EmailSchema`, `PasswordSchema` and `AboutMeTextSchema`.
@@ -67,6 +69,8 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - `AboutMe` is `{ name, aboutMe }`. Strict.
 - `UpdateAboutMeRequest` is `{ aboutMe }`. Strict: any other key (such as
   `email`, `name` or `password`) makes it invalid.
+- `UpdateNameRequest` is `{ name }`, a `NameSchema`: the body of
+  `PUT /users/me/name`. Strict: any other key makes it invalid.
 - `User` is `{ id, name, email }`: `id` is a UUID. Strict: any other key
   (such as a password hash) makes it invalid.
 - `LogInRequest` is `{ email, password }`; `password` is any non-empty
@@ -187,6 +191,14 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - **Input:** `{ name: "Ada Lovelace", aboutMe: "Hi" }`; the same with
   `email: "ada@example.com"` added
 - **Expected:** valid; invalid
+
+### UCON-19: UpdateNameRequest holds only a valid name [draft]
+
+- **Input:** `{ name: "  Ada King  " }`; `{ name: "" }`; `{ name: "   " }`;
+  a name of 100 `"a"`s; of 101 `"a"`s; `{}`; `{ name: "Eve" }` plus
+  `email: "eve@example.com"`
+- **Expected:** valid with name `"Ada King"`; invalid; invalid; valid;
+  invalid; invalid; invalid
 
 ## Invariants
 

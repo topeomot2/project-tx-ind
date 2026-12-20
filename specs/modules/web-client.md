@@ -12,6 +12,7 @@ contracts:
     AboutMe,
     UpdateAboutMeRequest,
     ChangePasswordRequest,
+    UpdateNameRequest,
   ]
 ---
 
@@ -30,11 +31,11 @@ session (`web-session.md`) or check form fields (`web-forms.md`).
 
 ### Exports
 
-| Export            | Kind     | Summary                                                                                   |
-| ----------------- | -------- | ----------------------------------------------------------------------------------------- |
-| `createApiClient` | function | `createApiClient({ baseUrl, fetch })`: an `ApiClient`                                     |
-| `ApiClient`       | type     | `register`, `logIn`, `me`, `logOut`, `aboutMe`, `updateAboutMe`, `changePassword` (below) |
-| `Result`          | type     | `{ ok: true, value } \| { ok: false, code }`                                              |
+| Export            | Kind     | Summary                                                                                                 |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `createApiClient` | function | `createApiClient({ baseUrl, fetch })`: an `ApiClient`                                                   |
+| `ApiClient`       | type     | `register`, `logIn`, `me`, `logOut`, `aboutMe`, `updateAboutMe`, `changePassword`, `updateName` (below) |
+| `Result`          | type     | `{ ok: true, value } \| { ok: false, code }`                                                            |
 
 `fetch` has the shape of the global `fetch`; the app passes the real one
 and `baseUrl` from `VITE_API_URL` (`web.md`), such as
@@ -52,6 +53,7 @@ and `baseUrl` from `VITE_API_URL` (`web.md`), such as
 | `aboutMe(token)`                               | `GET /users/me/about`, bearer token                  | `Result<AboutMe, "unauthenticated">`                                                 |
 | `updateAboutMe(token, UpdateAboutMeRequest)`   | `PUT /users/me/about`, JSON body and bearer token    | `Result<AboutMe, "unauthenticated" \| "validation_failed">`                          |
 | `changePassword(token, ChangePasswordRequest)` | `PUT /users/me/password`, JSON body and bearer token | `Result<Session, "invalid_credentials" \| "unauthenticated" \| "validation_failed">` |
+| `updateName(token, UpdateNameRequest)`         | `PUT /users/me/name`, JSON body and bearer token     | `Result<User, "unauthenticated" \| "validation_failed">`                             |
 
 A JSON body is sent with `content-type: application/json`. A bearer token
 is sent as `authorization: Bearer <token>`.
@@ -68,6 +70,8 @@ is sent as `authorization: Bearer <token>`.
 | `updateAboutMe` gets `400`                                  | `{ ok: false, code: "validation_failed" }`                                    |
 | `changePassword` gets `401`                                 | the `code` of its `ApiError` body, `invalid_credentials` or `unauthenticated` |
 | `changePassword` gets `400`                                 | `{ ok: false, code: "validation_failed" }`                                    |
+| `updateName` gets `401`                                     | `{ ok: false, code: "unauthenticated" }`                                      |
+| `updateName` gets `400`                                     | `{ ok: false, code: "validation_failed" }`                                    |
 | Any other status, or a success body that fails its contract | throws an `Error`                                                             |
 | `fetch` rejects (network down)                              | the rejection is passed on                                                    |
 
@@ -175,6 +179,17 @@ a scripted `Response`, and `baseUrl: "/api"`.
 - **Input:** `changePassword("T", { currentPassword: "correct horse battery", newPassword: "tr0ub4dor & 3 more" })`; the fake answers `200` with a valid `Session`, then `401` with `code: "invalid_credentials"`, then `401` with `code: "unauthenticated"`, then `400` with `code: "validation_failed"`
 - **Expected:** one `PUT /api/users/me/password` with `content-type: application/json`, `authorization: Bearer T` and that body as JSON; `{ ok: true, value: <that Session> }`, then `{ ok: false, code: "invalid_credentials" }`, then `{ ok: false, code: "unauthenticated" }`, then `{ ok: false, code: "validation_failed" }`
 
+### WCL-18: Update name sends the body and the token [draft]
+
+- **Input:** `updateName("T", { name: "Ada King" })`; the fake answers
+  `200` with a valid `User`, then `401` with `code: "unauthenticated"`,
+  then `400` with `code: "validation_failed"`
+- **Expected:** one `PUT /api/users/me/name` with
+  `content-type: application/json`, `authorization: Bearer T` and that
+  body as JSON; `{ ok: true, value: <that User> }`, then
+  `{ ok: false, code: "unauthenticated" }`, then
+  `{ ok: false, code: "validation_failed" }`
+
 ## Invariants
 
 ### WCL-9: Unexpected statuses throw
@@ -192,6 +207,12 @@ is not in its row of the tables above, the method rejects with an
 ### WCL-17: Unexpected answers throw for change password
 
 An invariant. For `changePassword`, every status from 200 to 599 that is not in its row of the tables above, a `401` whose body is not an `ApiError` with `code` `invalid_credentials` or `unauthenticated`, and a `200` whose body is not a `Session`, make the method reject with an `Error`.
+
+### WCL-19: Unexpected answers throw for update name [draft]
+
+An invariant. For `updateName`, every status from 200 to 599 other than
+`200`, `400` and `401`, and a `200` whose body is not a `User`, make the
+method reject with an `Error`.
 
 ## Safeguards
 

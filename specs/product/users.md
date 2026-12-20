@@ -9,6 +9,7 @@ contracts:
     LogInRequest,
     Session,
     ChangePasswordRequest,
+    UpdateNameRequest,
   ]
 ---
 
@@ -144,8 +145,51 @@ who is calling.
 - **Then** it gets status `401` and an `ApiError` with
   `code: "unauthenticated"`
 
+### USER-15: A logged-in user can change their name [draft]
+
+In USER-15 to USER-18, "Ada" is a verified account for `Ada Lovelace`
+with the password `correct horse battery`. A name follows the same rules
+as at registering: outer spaces are trimmed, then 1 to 100 characters.
+
+- **Given** Ada is logged in twice, with tokens `T1` and `T2`
+- **When** a caller sends `PUT /users/me/name` with
+  `Authorization: Bearer T1` and an `UpdateNameRequest` body
+  `{ name: "  Ada King  " }`
+- **Then** it gets status `200` and a `User` body with the same `id` and
+  `email` and `name: "Ada King"`; `GET /users/me` gives that `User` with
+  `T1` and with `T2`; `GET /users/me/about` gives `name: "Ada King"` and
+  the same About Me as before; `correct horse battery` still logs in
+
+### USER-16: The new name must follow the name rules [draft]
+
+- **Given** Ada is logged in with token `T`
+- **When** a caller sends `PUT /users/me/name` with token `T` and a
+  `name` of `""`, of three spaces, and of 101 characters
+- **Then** each gets status `400` and an `ApiError` with
+  `code: "validation_failed"`, and `GET /users/me` still gives
+  `Ada Lovelace`; a `name` of 100 characters gets `200`
+
+### USER-17: Changing the name cannot change anything else [draft]
+
+- **Given** Ada is logged in with token `T`
+- **When** a caller sends `PUT /users/me/name` with token `T` and
+  `{ name: "Eve" }` plus `email: "eve@example.com"`; plus
+  `password: "a whole new password"`; plus `aboutMe: "x"`
+- **Then** each gets status `400` and `code: "validation_failed"`; the
+  name, email and About Me are unchanged and `correct horse battery`
+  still logs in
+
+### USER-18: Changing the name needs a valid session [draft]
+
+- **Given** the api is running
+- **When** a caller sends `PUT /users/me/name` with a valid body and no
+  `Authorization` header, with a value that is not a JWT, or with a JWT
+  the api did not sign
+- **Then** it gets status `401` and an `ApiError` with
+  `code: "unauthenticated"`
+
 Expired tokens are rejected too; that is checked in
-`specs/modules/accounts.md` (ACC-6, ACC-9), because an E2E test cannot wait
+`specs/modules/accounts.md` (ACC-6, ACC-9, ACC-24), because an E2E test cannot wait
 24 hours.
 
 ## Out of scope
@@ -157,7 +201,6 @@ Expired tokens are rejected too; that is checked in
 - Rate limiting and account lockout after failed logins.
 - Checking passwords against breach lists.
 - Roles and permissions.
-- Changing the name after registering.
 
 ## Open questions
 
@@ -179,6 +222,11 @@ Answered by Temitope, 2026-11-27:
 - Name: one display name, required, 1 to 100 characters after trimming
   outer spaces, any characters, not unique.
 - None open.
+
+Proposed answers, approved with issue #86:
+
+- The new name may equal the current one; saving it changes nothing.
+- Changing the name does not end any session: every token keeps working.
 
 Answered for the web app (spec approved by Temitope, 2026-11-28):
 

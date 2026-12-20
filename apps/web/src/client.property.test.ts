@@ -4,12 +4,12 @@ import { createApiClient, type ApiClient } from "./client.ts";
 import { fakeFetch } from "./testing/fake-fetch.ts";
 
 /**
- * The methods WCL-9 covers; WCL-15 covers the About Me calls and WCL-17
- * change password.
+ * The methods WCL-9 covers; WCL-15 covers the About Me calls, WCL-17
+ * change password and WCL-19 update name.
  */
 type Method = Exclude<
   keyof ApiClient,
-  "aboutMe" | "updateAboutMe" | "changePassword"
+  "aboutMe" | "updateAboutMe" | "changePassword" | "updateName"
 >;
 
 /** The statuses each method answers with a result (web-client.md). */

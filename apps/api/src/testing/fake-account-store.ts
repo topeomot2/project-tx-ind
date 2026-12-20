@@ -100,5 +100,8 @@ export function fakeAccountStore({
       aboutMes.set(userId, aboutMe);
       return Promise.resolve();
     },
+    setName() {
+      throw new Error("NotImplemented");
+    },
   };
 }

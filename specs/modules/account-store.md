@@ -154,6 +154,15 @@ each other.
 - **Expected:** `takeVerification("old")` is `undefined`; `takeVerification("live")` and `takeVerification("new")` each give `a`'s user id; `takeVerification("b-old")` still gives `b`'s user id
 - **Why:** only the user's own expired links go; a link that has not expired yet, and other users' links, stay.
 
+### STORE-16: setName replaces the name and nothing else [draft]
+
+- **Input:** insert two users, the first with `"h1"` and
+  `aboutMe: "Sixteen"`; `setName(<first id>, "New Name")`; find both by
+  id, and `findAboutMe(<first id>)`
+- **Expected:** the first has `name: "New Name"` and the same `email`,
+  `passwordHash: "h1"`, `tokenVersion: 0` and `emailVerified`; the second
+  is unchanged; `"Sixteen"`
+
 ## Safeguards
 
 - No `create table`, `alter table` or `add column` is left in `apps/api/src/`: review checks it by hand, and the Owner review `database` rule now matches `apps/*/migrations/**` by path.

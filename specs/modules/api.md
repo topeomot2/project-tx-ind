@@ -38,7 +38,7 @@ Everything a caller must know to use this module. Tests use only this.
 The user routes (`POST /users`, `POST /sessions`,
 `PUT /users/me/password`, `GET /users/me`, `DELETE /users/me/sessions`,
 `POST /email-verifications`, `POST /email-verifications/resend`,
-`GET /users/me/about`, `PUT /users/me/about`) are thin: they parse the body with the
+`GET /users/me/about`, `PUT /users/me/about`, `PUT /users/me/name`) are thin: they parse the body with the
 contract, call `accounts` (`specs/modules/accounts.md`) and map its result
 to HTTP as `specs/product/users.md` and
 `specs/product/email-verification.md` and `specs/product/about-me.md`

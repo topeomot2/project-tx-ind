@@ -5,6 +5,7 @@ import type {
   RegisterRequest,
   Session,
   UpdateAboutMeRequest,
+  UpdateNameRequest,
   User,
 } from "@repo/contracts";
 import { randomUUID } from "node:crypto";
@@ -72,6 +73,8 @@ export interface AccountStore {
   findAboutMe(userId: string): Promise<string | undefined>;
   /** Replaces the About Me; changes nothing else, tokenVersion included. */
   setAboutMe(userId: string, aboutMe: string): Promise<void>;
+  /** Replaces the name; changes nothing else, tokenVersion included. */
+  setName(userId: string, name: string): Promise<void>;
 }
 
 export interface Accounts {
@@ -94,6 +97,11 @@ export interface Accounts {
     token: string,
     request: UpdateAboutMeRequest,
   ): Promise<Result<AboutMe, "unauthenticated">>;
+  /** Replaces the token's user's name; every token keeps working. */
+  updateName(
+    token: string,
+    request: UpdateNameRequest,
+  ): Promise<Result<User, "unauthenticated">>;
 }
 
 export interface AccountsDeps {
@@ -225,6 +233,9 @@ export function createAccounts({
       }
       await store.setAboutMe(user.id, aboutMe);
       return { ok: true, value: { name: user.name, aboutMe } };
+    },
+    updateName() {
+      throw new Error("NotImplemented");
     },
   };
 }

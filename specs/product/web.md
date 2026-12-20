@@ -12,6 +12,7 @@ contracts:
     VerifyEmailRequest,
     ResendVerificationRequest,
     ChangePasswordRequest,
+    UpdateNameRequest,
   ]
 ---
 
@@ -27,12 +28,12 @@ and it uses the api only through the routes in `specs/product/users.md`.
 ## Requirements
 
 A **visitor** is someone using the web app in a browser. The pages are
-`/register`, `/verify-email`, `/login`, `/` (the welcome page) and
-`/change-password`.
+`/register`, `/verify-email`, `/login`, `/` (the welcome page),
+`/change-password` and `/change-name`.
 Tests run the web app and the api on different origins
 (`specs/product/web-access.md`) and read emails from Mailpit. Labels, headings,
 buttons and messages are quoted exactly; tests find elements by their
-role and accessible name. In WEB-14 to WEB-20, "Ada" is a verified
+role and accessible name. In WEB-14 to WEB-20 and WEB-24 to WEB-27, "Ada" is a verified
 account for `Ada Lovelace` with the password `correct horse battery`.
 
 ### WEB-1: A visitor can register and is asked to check their email
@@ -208,6 +209,32 @@ The tracer bullet.
 - **When** they press "About me" in the menu, then go back with the browser's back button, then press "Log out"
 - **Then** the document title is `About me · Project TX`, then `Home · Project TX`, then `Log in · Project TX`, without a reload of the page
 
+### WEB-24: A logged-in visitor can change their name [draft]
+
+The tracer bullet.
+
+- **Given** a visitor is logged in as Ada and on `/personal-details`
+- **When** they press the button "Change name", replace the text in "Name" with `Ada King` and press "Save"
+- **Then** the button takes them to `/change-name` with the heading "Change name", the document title `Change name · Project TX` and the text box "Name" holding `Ada Lovelace`; after "Save" they are on `/personal-details`, which shows `Ada King`; `/about-me` shows `Ada King`, and `/` shows "Welcome, Ada King", also after a reload
+
+### WEB-25: The change name form checks the name before sending [draft]
+
+- **Given** a visitor is logged in as Ada and on `/change-name`
+- **When** they replace the name with three spaces and press "Save"; then with 101 characters and press "Save"
+- **Then** each time they stay on `/change-name` and see "Enter a name of 1 to 100 characters." next to the field; nothing is sent, so `/personal-details` still shows `Ada Lovelace`
+
+### WEB-26: The change name page needs a session that still works [draft]
+
+- **Given** a visitor who has not logged in; and Ada logged in in two browsers, A and B, with B on `/change-name`
+- **When** the first visitor opens `/change-name`; and Ada presses "Log out" in A, then replaces the name with `Ada King` in B and presses "Save"
+- **Then** the first visitor and B are each sent to `/login` and see the heading "Log in"; after logging in again, Ada's name is still `Ada Lovelace`
+
+### WEB-27: A failing api shows a general error on the change name page [draft]
+
+- **Given** a visitor is logged in as Ada and on `/change-name`, and the api answers `PUT /users/me/name` with status `500`
+- **When** they replace the name with `Ada King` and press "Save"
+- **Then** they stay on `/change-name` and see the alert "Something went wrong. Try again."
+
 ## Out of scope
 
 - Password reset, email verification, "remember me" choices.
@@ -241,3 +268,8 @@ Proposed answers, approved with issue #85 by Temitope, 2026-12-20:
 - The page's name comes first, because a narrow tab shows only the start of its title.
 - The names are the ones the menu uses, so `/` is "Home" and not "Welcome, Ada Lovelace". Pages the menu does not list use their heading.
 - `/verify-email` keeps one title, whether the link works or not.
+
+Proposed answers, approved with issue #86:
+
+- The name has its own page, `/change-name`, like the password, instead of a second text box on "Edit personal details": ABOUT-10 says that page has one text box, and it stays true.
+- `/change-name` is not in the menu. It is opened from "Edit personal details".

@@ -8,6 +8,7 @@ import {
   ResendVerificationRequestSchema,
   SessionSchema,
   UpdateAboutMeRequestSchema,
+  UpdateNameRequestSchema,
   UserSchema,
   VerifyEmailRequestSchema,
 } from "./index.ts";
@@ -263,5 +264,28 @@ describe("AboutMeSchema", () => {
     },
   ])("UCON-17: $label is valid: $valid", ({ body, valid }) => {
     expect(AboutMeSchema.safeParse(body).success).toBe(valid);
+  });
+});
+
+describe("UpdateNameRequestSchema", () => {
+  it("UCON-19: a name with outer spaces is valid and trimmed", () => {
+    const result = UpdateNameRequestSchema.safeParse({ name: "  Ada King  " });
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ name: "Ada King" });
+  });
+
+  it.each([
+    { label: "an empty name", body: { name: "" }, valid: false },
+    { label: "three spaces", body: { name: "   " }, valid: false },
+    { label: "100 characters", body: { name: "a".repeat(100) }, valid: true },
+    { label: "101 characters", body: { name: "a".repeat(101) }, valid: false },
+    { label: "no name", body: {}, valid: false },
+    {
+      label: "an extra email",
+      body: { name: "Eve", email: "eve@example.com" },
+      valid: false,
+    },
+  ])("UCON-19: $label is valid: $valid", ({ body, valid }) => {
+    expect(UpdateNameRequestSchema.safeParse(body).success).toBe(valid);
   });
 });

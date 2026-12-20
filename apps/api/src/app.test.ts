@@ -22,6 +22,7 @@ const unusedAccounts: Accounts = {
   logOut: () => Promise.reject(new Error("accounts is not used here")),
   aboutMe: () => Promise.reject(new Error("accounts is not used here")),
   updateAboutMe: () => Promise.reject(new Error("accounts is not used here")),
+  updateName: () => Promise.reject(new Error("accounts is not used here")),
 };
 
 /** Nor do they reach the verification routes. */
