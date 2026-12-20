@@ -74,10 +74,28 @@ function NameForm({
     if (found.name !== undefined) {
       return;
     }
+    const toLogIn = () => {
+      session.clear();
+      navigate("/login", { replace: true });
+    };
+    // A session that expired or was cleared while the form was open sends
+    // the visitor to log in, not a request the api would refuse.
+    if (session.token() === undefined) {
+      toLogIn();
+      return;
+    }
     setBusy(true);
-    // A response counts only while this form is shown and the session
-    // that sent it is still the current one.
-    const stale = () => !mounted.current || session.token() !== token;
+    // A response counts only while this form is shown and no other
+    // session has replaced the one that sent it. A session that has
+    // since expired or been cleared still counts, so a refusal sends
+    // the visitor to log in.
+    const stale = () => {
+      if (!mounted.current) {
+        return true;
+      }
+      const current = session.token();
+      return current !== undefined && current !== token;
+    };
     try {
       const result = await client.updateName(token, { name });
       if (stale()) {
@@ -86,8 +104,7 @@ function NameForm({
       if (result.ok) {
         navigate("/personal-details");
       } else if (result.code === "unauthenticated") {
-        session.clear();
-        navigate("/login", { replace: true });
+        toLogIn();
       } else {
         setAlert("Check the fields and try again.");
       }
