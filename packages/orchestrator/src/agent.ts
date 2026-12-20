@@ -106,12 +106,17 @@ export async function runAgent(query: Query, run: AgentRun): Promise<AgentEnd> {
   run.signal.addEventListener("abort", stop, { once: true });
   if (run.signal.aborted) stop();
   const slot = heavySlot(run, session);
+  // What the program itself says when it cannot start or crashes.
+  let complaint = "";
+  const onStderr = (text: string) => {
+    complaint = (complaint + text).slice(-2000);
+  };
   mkdirSync(dirname(run.transcript), { recursive: true });
   const perMessage = new Map<string, number>();
   try {
     const messages = query({
       prompt: run.prompt.text,
-      options: optionsFor(run, session, slot),
+      options: optionsFor(run, session, slot, onStderr),
     });
     for await (const raw of messages) {
       appendFileSync(run.transcript, `${run.redact(JSON.stringify(raw))}\n`);
@@ -130,7 +135,9 @@ export async function runAgent(query: Query, run: AgentRun): Promise<AgentEnd> {
       end.error = new Transient("the agent ended without a result");
     }
   } catch (error) {
-    end.error = new Transient(`the agent session broke: ${messageOf(error)}`);
+    end.error = new Transient(
+      `the agent session broke: ${messageOf(error)}\n${complaint}`.trim(),
+    );
   } finally {
     run.signal.removeEventListener("abort", stop);
     slot.leave();
@@ -209,6 +216,7 @@ function optionsFor(
   run: AgentRun,
   session: AbortController,
   slot: ReturnType<typeof heavySlot>,
+  onStderr: (text: string) => void,
 ): Options {
   const before: HookCallback = async (input, id = "") => {
     if (input.hook_event_name !== "PreToolUse") return {};
@@ -265,7 +273,7 @@ function optionsFor(
       });
       const { stdin, stdout } = child;
       if (stdin === null || stdout === null) throw new Error("no pipes");
-      child.stderr?.resume();
+      child.stderr?.setEncoding("utf8").on("data", onStderr);
       return Object.assign(child, { stdin, stdout });
     },
   };

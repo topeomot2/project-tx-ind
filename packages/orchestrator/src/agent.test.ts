@@ -163,21 +163,28 @@ describe("an agent session", () => {
     expect(late.error).toEqual(new Blocked("out of time"));
   });
 
-  it("runs in the task's process group", async () => {
-    await runAgent(
-      session([result({})], async (options) => {
+  it("says what the program printed when it broke", async () => {
+    const end = await runAgent(
+      session([null], async (options) => {
         const child = options.spawnClaudeCodeProcess?.({
           command: "sh",
-          args: ["-c", "echo started; sleep 60"],
+          args: ["-c", "echo bad option >&2; exit 1"],
           env: { PATH: process.env["PATH"] },
           signal: new AbortController().signal,
           cwd: "/",
         });
-        const exited = new Promise((resolve) => child?.once("exit", resolve));
-        child?.kill("SIGTERM");
-        await exited;
+        await new Promise<void>((resolve) => {
+          child?.once("exit", () => {
+            resolve();
+          });
+        });
+        await sleep(50);
+        throw new Error("exit 1");
       }),
       run(),
+    );
+    expect(end.error?.message).toBe(
+      "the agent session broke: exit 1\nbad option",
     );
   });
 });

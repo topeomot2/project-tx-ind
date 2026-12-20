@@ -66,6 +66,8 @@ export function buildPrompt(
   const parsed = z
     .record(z.string(), z.unknown())
     .parse(JSON.parse(readFileSync(join(directory, schema), "utf8")));
+  // Claude Code's validator knows no dialect by its URL.
+  delete parsed["$schema"];
   const text = [
     body.trim(),
     "# This run",

@@ -37,6 +37,8 @@ describe("prompts", () => {
       );
       expect(text.includes("hooks:done` still checks")).toBe(checks);
       expect(schema["type"]).toBe("object");
+      // Claude Code refuses to start with a dialect named in it.
+      expect(Object.keys(schema)).not.toContain("$schema");
     },
   );
 
