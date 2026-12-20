@@ -428,3 +428,19 @@ test("ABOUT-14: the About me page has an edit button", async ({ page }) => {
   await expect(page).toHaveURL(/\/about-me$/);
   await expect(page.getByText("After")).toBeVisible();
 });
+
+test("ABOUT-15: changing the About Me refuses a null character", async ({
+  request,
+}) => {
+  const token = await tokenFor(request, freshEmail());
+  expect(
+    (await putAboutMe(request, token, { aboutMe: "I like engines." })).status(),
+  ).toBe(200);
+
+  const response = await putAboutMe(request, token, {
+    aboutMe: "x\u0000y",
+  });
+
+  await expectApiError(response, 400, "validation_failed");
+  expect((await readAboutMe(request, token)).aboutMe).toBe("I like engines.");
+});
