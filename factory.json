@@ -183,7 +183,8 @@
     "doneTries": 3
   },
   "orchestrator": {
-    "budgetUsd": 10
+    "budgetUsd": 10,
+    "tokens": 15000000
   },
   "digest": {
     "days": 7
