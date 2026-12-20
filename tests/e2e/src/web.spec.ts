@@ -521,3 +521,51 @@ test("WEB-21: an address the web app does not know says so", async ({
   await expectPageNotFound(visitor, loggedOutMenu);
   await expectPageNotFound(ada, loggedInMenu);
 });
+
+test("WEB-22: the browser tab names the page", async ({ browser }) => {
+  const visitor = await (await browser.newContext()).newPage();
+  const ada = await (await browser.newContext()).newPage();
+  await loggedInAda(ada);
+
+  const visitorRows = [
+    ["/login", "Log in · Project TX"],
+    ["/register", "Create an account · Project TX"],
+    ["/verify-email?token=nope", "Verify your email · Project TX"],
+    ["/no-such-page", "Page not found · Project TX"],
+  ] as const;
+  const adaRows = [
+    ["/", "Home · Project TX"],
+    ["/about-me", "About me · Project TX"],
+    ["/personal-details", "Edit personal details · Project TX"],
+    ["/change-password", "Change password · Project TX"],
+  ] as const;
+  for (const [address, title] of visitorRows) {
+    await visitor.goto(address);
+    await expect(visitor).toHaveTitle(title);
+  }
+  for (const [address, title] of adaRows) {
+    await ada.goto(address);
+    await expect(ada).toHaveTitle(title);
+  }
+});
+
+test("WEB-23: the browser tab title follows the visitor", async ({ page }) => {
+  await loggedInAda(page);
+  await expect(page).toHaveTitle("Home · Project TX");
+  await page.evaluate(() => {
+    (window as unknown as Record<string, boolean>)["marker"] = true;
+  });
+
+  await page.getByRole("link", { name: "About me" }).click();
+  await expect(page).toHaveTitle("About me · Project TX");
+  await page.goBack();
+  await expect(page).toHaveTitle("Home · Project TX");
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveTitle("Log in · Project TX");
+  expect(
+    await page.evaluate(
+      () => (window as unknown as Record<string, boolean>)["marker"],
+    ),
+  ).toBe(true);
+});

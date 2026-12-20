@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { ApiClient } from "./client.ts";
 import { Menu } from "./Menu.tsx";
 import { usePath } from "./navigation.ts";
@@ -12,6 +13,7 @@ import { WelcomePage } from "./pages/WelcomePage.tsx";
 import type { SessionStore } from "./session.ts";
 import type { ThemeChoice } from "./theme.ts";
 import { ThemeSelect } from "./ThemeSelect.tsx";
+import { pageTitle } from "./title.ts";
 
 export interface AppProps {
   client: ApiClient;
@@ -24,6 +26,9 @@ export interface AppProps {
 /** The pages of specs/product/web.md and about-me.md, by path. */
 export function App({ client, session, themeChoice, onThemeChoice }: AppProps) {
   const path = usePath();
+  useEffect(() => {
+    document.title = pageTitle(path);
+  }, [path]);
   return (
     <>
       <header>
