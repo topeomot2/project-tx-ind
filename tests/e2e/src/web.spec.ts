@@ -590,3 +590,15 @@ test("WEB-23: the browser tab title follows the visitor", async ({ page }) => {
 
   expect(await page.evaluate(() => "webTwentyThree" in window)).toBe(true);
 });
+
+test.fixme("WEB-24: a logged-in visitor can change their name", () =>
+  undefined);
+
+test.fixme("WEB-25: the change name form checks the name before sending", () =>
+  undefined);
+
+test.fixme("WEB-26: the change name page needs a session that still works", () =>
+  undefined);
+
+test.fixme("WEB-27: a failing api shows a general error on the change name page", () =>
+  undefined);

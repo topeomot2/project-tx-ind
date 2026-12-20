@@ -362,3 +362,12 @@ test("USER-14: logging out needs a valid session", async ({ request }) => {
     expect(await errorCode(response)).toBe("unauthenticated");
   }
 });
+
+test.fixme("USER-15: a logged-in user can change their name", () => undefined);
+
+test.fixme("USER-16: the new name must follow the name rules", () => undefined);
+
+test.fixme("USER-17: changing the name cannot change anything else", () =>
+  undefined);
+
+test.fixme("USER-18: changing the name needs a valid session", () => undefined);

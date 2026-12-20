@@ -107,3 +107,7 @@ describe("change password form checks", () => {
     expect(emoji).toEqual({});
   });
 });
+
+describe("change name form checks", () => {
+  it.todo("WFORM-10: the change name form checks the name");
+});

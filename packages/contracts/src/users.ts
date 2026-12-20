@@ -114,3 +114,10 @@ export const UpdateAboutMeRequestSchema = z.strictObject({
 });
 
 export type UpdateAboutMeRequest = z.infer<typeof UpdateAboutMeRequestSchema>;
+
+/**
+ * Body of PUT /users/me/name. Strict, so an email, password or About Me in
+ * it makes it invalid: they cannot be changed this way.
+ */
+export const UpdateNameRequestSchema = z.strictObject({ name: NameSchema });
+export type UpdateNameRequest = z.infer<typeof UpdateNameRequestSchema>;

@@ -403,3 +403,9 @@ describe("accounts and About Me", () => {
     }
   });
 });
+
+describe("accounts and the name", () => {
+  it.todo("ACC-22: update name replaces the name and keeps the session");
+  it.todo("ACC-23: update name changes only that user's name");
+  it.todo("ACC-24: update name needs a valid token");
+});

@@ -331,4 +331,6 @@ describe("Postgres account store", () => {
     await admin`drop database if exists ${admin(name)} with (force)`;
     await admin.end({ timeout: 5 });
   }
+
+  it.todo("STORE-16: setName replaces the name and nothing else");
 });

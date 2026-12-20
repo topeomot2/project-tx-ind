@@ -88,3 +88,10 @@ export const changePasswordErrors: (values: {
   }
   return errors;
 };
+
+/** Checks the change name form. See specs/modules/web-forms.md. */
+export const nameErrors: (values: { name: string }) => {
+  name?: string;
+} = () => {
+  throw new Error("NotImplemented");
+};

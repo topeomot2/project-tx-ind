@@ -9,6 +9,7 @@ import {
   type RegisterRequest,
   type Session,
   type UpdateAboutMeRequest,
+  type UpdateNameRequest,
   type User,
 } from "@repo/contracts";
 import type { z } from "zod";
@@ -43,6 +44,10 @@ export interface ApiClient {
       "invalid_credentials" | "unauthenticated" | "validation_failed"
     >
   >;
+  updateName(
+    token: string,
+    request: UpdateNameRequest,
+  ): Promise<Result<User, "unauthenticated" | "validation_failed">>;
 }
 
 export interface ApiClientDeps {
@@ -208,6 +213,9 @@ export function createApiClient({ baseUrl, fetch }: ApiClientDeps): ApiClient {
         default:
           throw unexpected("PUT", "/users/me/password", response);
       }
+    },
+    updateName() {
+      throw new Error("NotImplemented");
     },
   };
 }

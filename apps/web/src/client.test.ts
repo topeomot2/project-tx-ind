@@ -256,4 +256,6 @@ describe("api client change password", () => {
     expect(sent[0]?.headers["authorization"]).toBe("Bearer T");
     expect(JSON.parse(sent[0]?.body ?? "")).toEqual(body);
   });
+
+  it.todo("WCL-18: update name sends the body and the token");
 });
