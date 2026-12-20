@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import type { Role } from "./config.ts";
+import type { Role, Settings } from "./config.ts";
 import { abortReason, Blocked, messageOf, Transient } from "./errors.ts";
 import type { ProcessGroup } from "./processes.ts";
 import type { Prompt } from "./prompts.ts";
@@ -57,6 +57,7 @@ export interface AgentRun {
   role: Role;
   model: string;
   prompt: Prompt;
+  effort: Settings["effort"];
   cwd: string;
   /** The session's whole environment, with the broker's agent token in it. */
   env: Record<string, string>;
@@ -246,6 +247,7 @@ function optionsFor(
     cwd: run.cwd,
     env: run.env,
     model: run.model,
+    effort: run.effort,
     maxBudgetUsd: run.maxBudgetUsd,
     tools: TOOLS[run.role],
     // Nobody can answer a prompt: what is not allowed here is refused.

@@ -145,6 +145,7 @@ export async function openTask(
       const end = await runAgent(deps.query, {
         role,
         model,
+        effort: factory.settings.effort,
         prompt: buildPrompt(env.repoDir, role, { facts, data }),
         cwd: worktree.path,
         env: {

@@ -30,6 +30,7 @@ beforeEach(() => {
 const run = (more: Partial<AgentRun> = {}): AgentRun => ({
   role: "implementer",
   model: "model-x",
+  effort: "medium",
   prompt: { text: "the prompt", schema: { type: "object" } },
   cwd: "/work",
   env: { ANTHROPIC_AUTH_TOKEN: SECRET },
@@ -88,6 +89,7 @@ describe("an agent session", () => {
     expect(given).toMatchObject({
       cwd: "/work",
       model: "model-x",
+      effort: "medium",
       maxBudgetUsd: 4,
       tools: ["Read", "Grep", "Glob"],
       allowedTools: ["Read", "Grep", "Glob"],
