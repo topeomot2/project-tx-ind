@@ -521,3 +521,72 @@ test("WEB-21: an address the web app does not know says so", async ({
   await expectPageNotFound(visitor, loggedOutMenu);
   await expectPageNotFound(ada, loggedInMenu);
 });
+
+// Page name in the browser tab (issue #85). Titles are the table of WEB-22.
+type PageTitle = readonly [path: string, title: string];
+
+const visitorTitles: readonly PageTitle[] = [
+  ["/login", "Log in · Project TX"],
+  ["/register", "Create an account · Project TX"],
+  ["/verify-email?token=nope", "Verify your email · Project TX"],
+  ["/no-such-page", "Page not found · Project TX"],
+];
+
+const adaTitles: readonly PageTitle[] = [
+  ["/", "Home · Project TX"],
+  ["/about-me", "About me · Project TX"],
+  ["/personal-details", "Edit personal details · Project TX"],
+  ["/change-password", "Change password · Project TX"],
+];
+
+test("WEB-22: the browser tab names the page", async ({ browser }) => {
+  const visitor = await (await browser.newContext()).newPage();
+  const ada = await (await browser.newContext()).newPage();
+  await loggedInAda(ada);
+
+  for (const [path, title] of visitorTitles) {
+    await visitor.goto(path);
+    await expect(visitor).toHaveTitle(title);
+  }
+  for (const [path, title] of adaTitles) {
+    await ada.goto(path);
+    await expect(ada).toHaveTitle(title);
+  }
+});
+
+test("WEB-22: a working verification link keeps the page's title", async ({
+  page,
+}) => {
+  const email = freshEmail();
+  await registerOnly(page, email);
+  const [emailed] = await waitForEmails(page.request, email);
+  const link = emailed === undefined ? undefined : linksIn(emailed)[0];
+
+  await page.goto(link?.toString() ?? "/verify-email");
+
+  // The heading changes once the link has worked; the title must not.
+  await expect(
+    page.getByRole("heading", { name: "Your email is verified" }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle("Verify your email · Project TX");
+});
+
+test("WEB-23: the browser tab title follows the visitor", async ({ page }) => {
+  await loggedInAda(page);
+  // A mark on the window: a reload of the page would clear it.
+  await page.evaluate(() => {
+    Object.assign(window, { webTwentyThree: true });
+  });
+  const menu = page
+    .getByRole("banner")
+    .getByRole("navigation", { name: "Main" });
+
+  await menu.getByRole("link", { name: "About me" }).click();
+  await expect(page).toHaveTitle("About me · Project TX");
+  await page.goBack();
+  await expect(page).toHaveTitle("Home · Project TX");
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveTitle("Log in · Project TX");
+
+  expect(await page.evaluate(() => "webTwentyThree" in window)).toBe(true);
+});
