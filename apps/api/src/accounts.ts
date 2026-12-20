@@ -234,8 +234,13 @@ export function createAccounts({
       await store.setAboutMe(user.id, aboutMe);
       return { ok: true, value: { name: user.name, aboutMe } };
     },
-    updateName() {
-      throw new Error("NotImplemented");
+    async updateName(token, { name }) {
+      const user = await userOf(token);
+      if (user === undefined) {
+        return { ok: false, code: "unauthenticated" };
+      }
+      await store.setName(user.id, name);
+      return { ok: true, value: toUser({ ...user, name }) };
     },
   };
 }
