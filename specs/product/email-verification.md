@@ -64,13 +64,26 @@ Tests read the email from the mail catcher (Mailpit) in `compose.yaml`.
 - **When** a caller asks for a new link for each
 - **Then** both get status `202` with no body, and no email is sent
 
+### VERIFY-7: An account gets at most 5 links an hour [draft]
+
+- **Given** a user registered a fresh email, which sent the first link,
+  and has not verified; another user did the same with another email
+- **When** a caller asks for a new link for the first email 6 times, one
+  after the other, in changing case
+- **Then** every answer is status `202` with no body; exactly 5 emails
+  have reached the address in all, the one from registering included; the
+  link in the fifth email verifies the email; asking once for the other
+  email still sends it a second email
+
+When an hour has passed, links are sent again; that is checked in
+`specs/modules/verification.md`, because an E2E test cannot wait an hour.
+
 Links expire 24 hours after they are sent; that is checked in
 `specs/modules/verification.md`, because an E2E test cannot wait a day.
 
 ## Out of scope
 
 - Changing the email address after registering.
-- Limits on how often a link can be asked for.
 - HTML emails, templates and translations.
 - Sending through a real email provider in tests.
 

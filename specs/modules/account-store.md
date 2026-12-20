@@ -40,7 +40,7 @@ table of applied migrations. A new table or column is a new file with the
 next number. `migrationOrder` is in `apps/api/src/migrations.ts`.
 
 - `close()`: closes all connections.
-- `insertVerification` also deletes that user's links that have already
+- `insertVerification` and `insertVerificationWithin` also delete that user's links that have already
   expired, so the `email_verifications` table does not only grow.
 - Every `AccountStore` method behaves as `accounts.md` says.
 
@@ -159,8 +159,20 @@ each other.
 - **Input:** insert two users, the first with `"h1"` and `aboutMe: "Sixteen"`; `setName(<first id>, "New Name")`; find both by id, and `findAboutMe(<first id>)`
 - **Expected:** the first has `name: "New Name"` and the same `email`, `passwordHash: "h1"`, `tokenVersion: 0` and `emailVerified`; the second is unchanged; `"Sixteen"`
 
+### STORE-17: A verification is stored only while the user has room [draft]
+
+- **Input:** users `a` and `b`; `insertVerification` for `a` with `one` (expires tomorrow at 12:00) and `two` (expires tomorrow at 11:00), and for `b` with `b-one` (expires tomorrow at 12:00); then for `a`, each expiring tomorrow at 12:00: `insertVerificationWithin` with token hash `three`, `max: 1` and `expiresAfter` tomorrow at 11:00; then with `four`, `max: 2` and the same `expiresAfter`
+- **Expected:** `false`, and `takeVerification("three")` is `undefined`; `true`, and `takeVerification("four")` gives `a`'s user id
+- **Why:** `two` expires at exactly `expiresAfter`, so it does not count; `b`'s link does not count for `a`.
+
+### STORE-18: Calls at the same time cannot pass the limit together [draft]
+
+- **Input:** a user with no links; 10 calls of `insertVerificationWithin` at once, with different token hashes, `max: 4`, `expiresAt` tomorrow and `expiresAfter` now
+- **Expected:** exactly 4 give `true`, and exactly those 4 token hashes can be taken
+
 ## Safeguards
 
+- `insertVerificationWithin` deletes the user's expired links as `insertVerification` does (STORE-15): no fast test can tell the cleanup ran on this path, and leaving it out only lets the table grow.
 - No `create table`, `alter table` or `add column` is left in `apps/api/src/`: review checks it by hand, and the Owner review `database` rule now matches `apps/*/migrations/**` by path.
 
 ## Invariants

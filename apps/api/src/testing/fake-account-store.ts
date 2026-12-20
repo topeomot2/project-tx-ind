@@ -82,6 +82,9 @@ export function fakeAccountStore({
       });
       return Promise.resolve();
     },
+    insertVerificationWithin() {
+      throw new Error("NotImplemented");
+    },
     takeVerification(tokenHash) {
       received.push(tokenHash);
       const found = verifications.get(tokenHash);

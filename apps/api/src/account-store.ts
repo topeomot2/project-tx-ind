@@ -113,6 +113,9 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
         values (${tokenHash}, ${userId}, ${expiresAt})
       `;
     },
+    insertVerificationWithin() {
+      throw new Error("NotImplemented");
+    },
     async takeVerification(tokenHash) {
       const [row] = await sql<{ user_id: string; expires_at: Date }[]>`
         delete from email_verifications
