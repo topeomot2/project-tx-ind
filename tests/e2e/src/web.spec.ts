@@ -554,6 +554,23 @@ test("WEB-22: the browser tab names the page", async ({ browser }) => {
   }
 });
 
+test("WEB-22: a working verification link keeps the page's title", async ({
+  page,
+}) => {
+  const email = freshEmail();
+  await registerOnly(page, email);
+  const [emailed] = await waitForEmails(page.request, email);
+  const link = emailed === undefined ? undefined : linksIn(emailed)[0];
+
+  await page.goto(link?.toString() ?? "/verify-email");
+
+  // The heading changes once the link has worked; the title must not.
+  await expect(
+    page.getByRole("heading", { name: "Your email is verified" }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle("Verify your email · Project TX");
+});
+
 test("WEB-23: the browser tab title follows the visitor", async ({ page }) => {
   await loggedInAda(page);
   // A mark on the window: a reload of the page would clear it.
