@@ -68,8 +68,9 @@ export function createVerification({
         text: `Open this link to verify your email:\n\n${link}\n\nIt works once, for 24 hours.\n`,
       });
     } catch (error) {
-      // A link whose email the server rejected was never sent: it must not
-      // count. Any other failure may have delivered it, so it stays.
+      // A link whose email was certainly not sent (refused, or failed before
+      // reaching the server) must not count. Any other failure may have
+      // delivered it, so it stays.
       if (error instanceof MailRejected) {
         try {
           await store.takeVerification(verification.tokenHash);
