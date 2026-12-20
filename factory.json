@@ -182,6 +182,9 @@
   "hooks": {
     "doneTries": 3
   },
+  "orchestrator": {
+    "budgetUsd": 10
+  },
   "digest": {
     "days": 7
   }

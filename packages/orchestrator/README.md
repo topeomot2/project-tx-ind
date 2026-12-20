@@ -34,6 +34,9 @@ page. Read it first.
 | `shadow`  | Pushes `shadow/<issue>`. No PR, comment or label.                 |
 | `ship`    | Pushes, opens the PR, reports stopped tasks, merges where it may. |
 
+In `shadow`, v1 works on the same issue. A task goes on when v1's PR closes
+the issue, and never rebases on main, which may hold v1's answer by then.
+
 ## What stops a task
 
 One row per issue in `factory.db` (SQLite, WAL), `queued` or `running` until

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Controls, Issue } from "./broker.ts";
-import { parseFactory } from "./config.ts";
+import { parseFactory, type Mode } from "./config.ts";
 import { openDb, type Db } from "./db.ts";
 import { BY_HAND, poll } from "./poll.ts";
 import { fakeBroker } from "./testing/broker.ts";
@@ -13,21 +13,25 @@ const approved = { value: true as const, eventId: 1 };
 
 let db: Db;
 let issues: Map<number, Controls>;
+let closed: Set<number>;
 let comments: Issue["ownerComments"];
 
 beforeEach(() => {
   db = openDb(":memory:");
   issues = new Map();
+  closed = new Set();
   comments = [];
 });
 
-const run = () =>
+const run = (mode: Mode = "ship") =>
   poll({
+    mode,
     db,
     settings,
     log: () => undefined,
     broker: fakeBroker({
-      approvedIssues: () => Promise.resolve([...issues.keys()]),
+      approvedIssues: () =>
+        Promise.resolve([...issues.keys()].filter((n) => !closed.has(n))),
       controls: (issue) => Promise.resolve(issues.get(issue) ?? {}),
       issue: (issue) =>
         Promise.resolve({
@@ -143,6 +147,17 @@ describe("the poll", () => {
       state: "failed",
       reason: "the issue is no longer open and approved",
     });
+  });
+
+  it("lets a shadow run go on when v1 closes the issue, until the label goes", async () => {
+    issues.set(3, { approved });
+    await run("shadow");
+    closed = new Set([3]);
+    await run("shadow");
+    expect(db.task(3)?.state).toBe("queued");
+    issues.set(3, { approved, stop: approved });
+    await run("shadow");
+    expect(db.task(3)?.state).toBe("failed");
   });
 
   it("leaves a task that was added by hand alone", async () => {

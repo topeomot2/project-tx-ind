@@ -33,7 +33,9 @@ function scene({
     const output = fails[script];
     const stdout = script.endsWith("mutation:targets")
       ? JSON.stringify(targets)
-      : "";
+      : script.startsWith("mutation:floor")
+        ? "| apps/a | 90% |"
+        : "";
     return Promise.resolve(
       output === undefined
         ? { code: 0, stdout, output: stdout }
@@ -152,9 +154,12 @@ describe("the mutation floor", () => {
   const strykerA = "exec stryker run --mutate src/x.ts,src/y.ts";
   const strykerB = "exec stryker run --mutate src/z.ts";
 
-  it("scores the changed files of each package", async () => {
+  it("scores the changed files of each package, and keeps the scores", async () => {
     const { tools, ran } = scene({ targets });
-    expect(checks(await workGates(tools, { lockedAt: "j" }))).toEqual([]);
+    expect(await workGates(tools, { lockedAt: "j" })).toEqual({
+      failures: [],
+      mutation: "| apps/a | 90% |",
+    });
     expect(ran.slice(-3)).toEqual([
       `heavy ${strykerA} in apps/a`,
       `heavy ${strykerB} in apps/b`,

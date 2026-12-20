@@ -370,6 +370,8 @@ export async function openTask(
       ),
 
     sync: async (context) => {
+      // v1 may have merged its own answer to this issue by now.
+      if (env.mode === "shadow") return { status: "current" };
       if (context.interrupted) await worktree.reset(context.startSha);
       return retry(() => worktree.sync());
     },
