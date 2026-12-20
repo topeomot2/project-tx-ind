@@ -1,6 +1,6 @@
 ---
 id: WTITLE
-status: draft
+status: approved
 issue: 85
 contracts: []
 ---
