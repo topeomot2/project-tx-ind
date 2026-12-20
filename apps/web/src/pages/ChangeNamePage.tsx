@@ -1,4 +1,10 @@
-import { useCallback, useState, type SyntheticEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from "react";
 import type { ApiClient } from "../client.ts";
 import { nameErrors } from "../forms.ts";
 import { navigate } from "../navigation.ts";
@@ -51,6 +57,14 @@ function NameForm({
   const [error, setError] = useState<string | undefined>();
   const [alert, setAlert] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  // False once the form unmounts, so a late response is ignored.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function submit(event: SyntheticEvent) {
     event.preventDefault();
@@ -61,8 +75,14 @@ function NameForm({
       return;
     }
     setBusy(true);
+    // A response counts only while this form is shown and the session
+    // that sent it is still the current one.
+    const stale = () => !mounted.current || session.token() !== token;
     try {
       const result = await client.updateName(token, { name });
+      if (stale()) {
+        return;
+      }
       if (result.ok) {
         navigate("/personal-details");
       } else if (result.code === "unauthenticated") {
@@ -72,9 +92,13 @@ function NameForm({
         setAlert("Check the fields and try again.");
       }
     } catch {
-      setAlert(somethingWentWrong);
+      if (!stale()) {
+        setAlert(somethingWentWrong);
+      }
     } finally {
-      setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+      }
     }
   }
 
