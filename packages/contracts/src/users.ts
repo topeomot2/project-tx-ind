@@ -16,21 +16,36 @@ export const PasswordSchema = z
     error: "A password has 15 to 128 characters.",
   });
 
+/** Postgres cannot store U+0000 in a text column. */
+const holdsNoNull = (text: string): boolean =>
+  !text.includes(String.fromCharCode(0));
+
 /**
  * A user's display name: 1 to 100 characters after trimming outer spaces.
- * Any characters; not unique.
+ * Any characters but U+0000; not unique.
  */
-export const NameSchema = z.string().trim().min(1).max(100);
+export const NameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .refine(holdsNoNull, {
+    error: "A name cannot hold a null character.",
+  });
 
 /**
  * An About Me: plain text, outer spaces trimmed, then at most 1000
- * characters, counted as Unicode code points. Empty means none.
+ * characters, counted as Unicode code points; any characters but U+0000.
+ * Empty means none.
  */
 export const AboutMeTextSchema = z
   .string()
   .trim()
   .refine((text) => codePoints(text) <= 1000, {
     error: "About me has at most 1000 characters.",
+  })
+  .refine(holdsNoNull, {
+    error: "About me cannot hold a null character.",
   });
 
 /** Body of POST /users. */

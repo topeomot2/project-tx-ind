@@ -492,3 +492,6 @@ test("USER-18: changing the name needs a valid session", async ({
     expect(await errorCode(response)).toBe("unauthenticated");
   }
 });
+
+test.fixme("USER-19: a name or About Me with a null character is refused", () =>
+  undefined);

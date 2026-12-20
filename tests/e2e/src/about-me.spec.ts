@@ -428,3 +428,6 @@ test("ABOUT-14: the About me page has an edit button", async ({ page }) => {
   await expect(page).toHaveURL(/\/about-me$/);
   await expect(page.getByText("After")).toBeVisible();
 });
+
+test.fixme("ABOUT-15: changing the About Me refuses a null character", () =>
+  undefined);

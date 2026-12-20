@@ -1,7 +1,7 @@
 ---
 id: USER
 status: approved
-issue: 86
+issue: 94
 contracts:
   [
     ApiError,
@@ -25,8 +25,9 @@ who is calling.
 
 ## Requirements
 
-In USER-15 to USER-18, "Ada" is a verified account for `Ada Lovelace`
-with the password `correct horse battery`.
+In USER-15 to USER-19, "Ada" is a verified account for `Ada Lovelace`
+with the password `correct horse battery`. In USER-19, `<NUL>` stands for
+the null character, U+0000.
 
 ### USER-1: A new user can register
 
@@ -177,6 +178,12 @@ Expired tokens are rejected too; that is checked in
 - **When** a caller sends `PUT /users/me/name` with a valid body and no `Authorization` header, with a value that is not a JWT, or with a JWT the api did not sign
 - **Then** it gets status `401` and an `ApiError` with `code: "unauthenticated"`
 
+### USER-19: A name or About Me with a null character is refused
+
+- **Given** the api is running and Ada is logged in with token `T`
+- **When** a caller registers a fresh email with the name `A<NUL>da`; registers it with the name `Ada` and the `aboutMe` `x<NUL>y`; and sends `PUT /users/me/name` with token `T` and the name `Ada<NUL>`
+- **Then** each gets status `400` and an `ApiError` with `code: "validation_failed"`; registering the fresh email with the name `Ada` and no `aboutMe` then gets `201`, so no account was made before; and `GET /users/me` with `T` still gives `Ada Lovelace`
+
 ## Out of scope
 
 - Password reset by email, email verification.
@@ -205,8 +212,14 @@ Answered by Temitope, 2026-11-27:
   reveals the email has an account.
 - Registering returns only the `User`; the caller logs in next.
 - Name: one display name, required, 1 to 100 characters after trimming
-  outer spaces, any characters, not unique.
+  outer spaces, any characters but U+0000, not unique.
 - None open.
+
+Answered by Temitope, 2026-12-20, by approving issue #94:
+
+- A name or About Me with a null character (U+0000) is refused with
+  `400 validation_failed` instead of having the character removed, so
+  the api never stores something other than what was sent (USER-19).
 
 Answered for the web app (spec approved by Temitope, 2026-11-28):
 

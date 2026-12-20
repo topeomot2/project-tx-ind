@@ -1,7 +1,7 @@
 ---
 id: UCON
 status: approved
-issue: 86
+issue: 94
 contracts:
   [
     RegisterRequest,
@@ -55,7 +55,7 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 `NameSchema`, `EmailSchema`, `PasswordSchema` and `AboutMeTextSchema`.
 
 - **Name** (`NameSchema`): outer spaces are trimmed, then 1 to 100
-  characters; any characters; not unique. Parsing returns the trimmed
+  characters; any characters but U+0000; not unique. Parsing returns the trimmed
   name.
 - **Password rules** (`PasswordSchema`): 15 to 128 characters, counted as
   Unicode code points (an emoji is one character); any characters; no
@@ -64,8 +64,8 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
   follows the password rules; `aboutMe` is optional and follows the About
   Me rules.
 - **About Me** (`AboutMeTextSchema`): plain text; outer spaces are
-  trimmed, then 0 to 1000 characters, counted as Unicode code points.
-  Parsing returns the trimmed text.
+  trimmed, then 0 to 1000 characters, counted as Unicode code points;
+  any characters but U+0000. Parsing returns the trimmed text.
 - `AboutMe` is `{ name, aboutMe }`. Strict.
 - `UpdateAboutMeRequest` is `{ aboutMe }`. Strict: any other key (such as
   `email`, `name` or `password`) makes it invalid.
@@ -97,6 +97,8 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - None.
 
 ## Examples
+
+`<NUL>` stands for the null character, U+0000.
 
 ### UCON-1: RegisterRequest accepts a name, an email and a password that follows the rules
 
@@ -197,6 +199,12 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - **Input:** `{ name: "  Ada King  " }`; `{ name: "" }`; `{ name: "   " }`; a name of 100 `"a"`s; of 101 `"a"`s; `{}`; `{ name: "Eve" }` plus `email: "eve@example.com"`
 - **Expected:** valid with name `"Ada King"`; invalid; invalid; valid; invalid; invalid; invalid
 
+### UCON-20: Name and About Me refuse a null character and no other control character
+
+- **Input:** `NameSchema` with `"A<NUL>da"`, `"<NUL>"`, `"Ada<NUL>"` and `"A<SOH>da"`; `AboutMeTextSchema` with `"x<NUL>y"`, `"<NUL>"`, `"x<SOH>y"` and `"x\n\ty"` (`<SOH>` stands for U+0001)
+- **Expected:** invalid, invalid, invalid, valid; invalid, invalid, valid, valid
+- **Why:** Postgres cannot store U+0000 in a text column. It can store every other control character.
+
 ## Invariants
 
 ### UCON-9: Length alone decides whether a password follows the rules
@@ -204,10 +212,10 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 For every string, `PasswordSchema` accepts it exactly when it has 15 to
 128 code points.
 
-### UCON-18: Length alone decides whether an About Me is valid
+### UCON-18: Length and the null character alone decide whether an About Me is valid
 
 For every string, `AboutMeTextSchema` accepts it exactly when its trimmed
-form has at most 1000 code points.
+form has at most 1000 code points and holds no U+0000.
 
 ## Open questions
 

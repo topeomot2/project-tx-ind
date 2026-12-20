@@ -20,24 +20,34 @@ describe("PasswordSchema properties", () => {
 });
 
 describe("AboutMeTextSchema properties", () => {
-  it("UCON-18: accepts an About Me exactly when its trimmed form has at most 1000 code points", () => {
+  it("UCON-18: accepts an About Me exactly when its trimmed form has at most 1000 code points and holds no U+0000", () => {
     // Non-space code points between outer spaces: the trimmed length is
-    // the number of parts, known from the generator.
+    // the number of parts, known from the generator. U+0000 is not a
+    // space, so trimming keeps it; it is left out of the letters and put
+    // in at most once, so the generator also knows whether it is there.
+    const nul = String.fromCharCode(0);
     const letter = fc
       .string({ unit: "binary", minLength: 1, maxLength: 1 })
-      .filter((part) => part.trim() === part && part.trim() !== "");
+      .filter(
+        (part) => part.trim() === part && part.trim() !== "" && part !== nul,
+      );
     const text = fc.record({
       parts: fc.array(letter, { minLength: 950, maxLength: 1050 }),
+      nulAt: fc.option(fc.nat()),
       before: fc.nat({ max: 3 }),
       after: fc.nat({ max: 3 }),
     });
 
     fc.assert(
-      fc.property(text, ({ parts, before, after }) => {
-        const raw = " ".repeat(before) + parts.join("") + " ".repeat(after);
+      fc.property(text, ({ parts, nulAt, before, after }) => {
+        const all =
+          nulAt === null
+            ? parts
+            : parts.toSpliced(nulAt % (parts.length + 1), 0, nul);
+        const raw = " ".repeat(before) + all.join("") + " ".repeat(after);
 
         expect(AboutMeTextSchema.safeParse(raw).success).toBe(
-          parts.length <= 1000,
+          all.length <= 1000 && nulAt === null,
         );
       }),
     );

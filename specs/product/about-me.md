@@ -1,7 +1,7 @@
 ---
 id: ABOUT
 status: approved
-issue: 15
+issue: 94
 contracts: [ApiError, RegisterRequest, User, AboutMe, UpdateAboutMeRequest]
 ---
 
@@ -21,7 +21,8 @@ web pages are `/about-me` and `/personal-details`. As in
 `specs/product/web.md`, tests run the web app and the api on different
 origins, read emails from Mailpit, and find elements by role and
 accessible name. "Ada" is a verified account for `Ada Lovelace` with
-the password `correct horse battery`.
+the password `correct horse battery`. `<NUL>` stands for the null
+character, U+0000.
 
 ### ABOUT-1: Registering with an About Me keeps it
 
@@ -152,6 +153,12 @@ The tracer bullet.
   their current About Me, and after "Save" they are back on `/about-me`
   (ABOUT-9)
 
+### ABOUT-15: Changing the About Me refuses a null character
+
+- **Given** Ada is logged in with token `T` and her About Me is `I like engines.`
+- **When** a caller sends `PUT /users/me/about` with token `T` and `{ aboutMe: "x<NUL>y" }`
+- **Then** it gets status `400` and an `ApiError` with `code: "validation_failed"`, and `GET /users/me/about` still gives `I like engines.`
+
 ## Out of scope
 
 - Seeing another user's About Me: the page shows only the logged-in
@@ -175,3 +182,9 @@ Answered by Temitope, 2026-11-30, by approving issue #15:
   to that user. The name stays read-only for now, as the request asks.
 - The About Me has its own routes and `AboutMe` contract instead of a new
   key on `User`, so `User` and every test that reads it stay unchanged.
+
+Answered by Temitope, 2026-12-20, by approving issue #94:
+
+- An About Me with a null character (U+0000) is refused, not cleaned
+  (ABOUT-15). The web app's messages stay as they are, because nobody
+  can type this character there.
