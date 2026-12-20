@@ -104,6 +104,10 @@ reason. The result goes to the job summary and the `red-proof` artifact.
   only on spec branches with human approval, and land with their code.
 - **Integration and E2E tests:** they need services and running apps.
 
+A feature whose only new tests are integration or E2E tests has no red
+proof. The commit hook lets its code in once every todo is filled and the
+tests are committed.
+
 A property test that throws `NotImplemented` fails with fast-check's
 "Property failed" message. The shared Vitest setup in `packages/config`
 turns on `includeErrorInReport`, so the message says `Got error:

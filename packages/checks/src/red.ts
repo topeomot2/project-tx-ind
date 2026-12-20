@@ -1,5 +1,6 @@
 import { matchesGlob } from "node:path";
 import { idFromTitle } from "./spec-ids.ts";
+import { idsToProve } from "./todos.ts";
 
 export type FailureKind = "assertion" | "not-implemented" | "other";
 
@@ -90,6 +91,37 @@ export function redTestFiles(changedFiles: readonly string[]): {
     judged: tests.filter((file) => !isSkipped(file)),
     skipped: tests.filter(isSkipped),
   };
+}
+
+/** A test file this branch changed, as it was on the base and as it is now. */
+export interface ChangedTest {
+  file: string;
+  /** Undefined when the file is new. */
+  before: string | undefined;
+  after: string;
+}
+
+/**
+ * Whether the branch has written its tests and none of them can have a red
+ * proof: every todo is filled (`todosLeft` is 0) and all the new tests are
+ * integration or E2E tests, which RED does not run. Code may then follow
+ * the tests without a proof, as `pnpm check:red` asks for none.
+ */
+export function needsNoProof({
+  tests,
+  todosLeft,
+}: {
+  tests: readonly ChangedTest[];
+  todosLeft: number;
+}): boolean {
+  const filled = tests
+    .filter(({ before, after }) => idsToProve(before, after).length > 0)
+    .map(({ file }) => file);
+  return (
+    todosLeft === 0 &&
+    redTestFiles(filled).judged.length === 0 &&
+    filled.some((file) => !isUnitTestFile(file))
+  );
 }
 
 /** One proven test in a red proof: how it failed before the code existed. */

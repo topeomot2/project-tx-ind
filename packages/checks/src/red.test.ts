@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyFailure,
   filesToRestore,
+  needsNoProof,
   parseProof,
   proofPath,
   type RedProof,
@@ -180,4 +181,38 @@ describe("RED check", () => {
       "ORD-3",
     ]);
   });
+
+  // Built from parts, so the checks do not read them as tests of this file.
+  const q = '"';
+  const todo = `test.fixme(${q}WEB-1: names the page${q}, () => undefined);`;
+  const real = `test(${q}WEB-1: names the page${q}, async () => {});`;
+  const e2e = { file: "tests/e2e/src/web.spec.ts", before: todo, after: real };
+  const unit = {
+    file: "apps/shop/src/orders.test.ts",
+    before: undefined,
+    after: `it(${q}ORD-1: totals${q}, () => {});`,
+  };
+  const integration = {
+    ...unit,
+    file: "apps/shop/src/orders.integration.test.ts",
+  };
+  it.each([
+    ["only E2E tests filled", [e2e], 0, true],
+    ["only integration tests filled", [integration], 0, true],
+    ["a todo left", [e2e], 1, false],
+    ["a unit test filled too", [e2e, unit], 0, false],
+    ["no test changed", [], 0, false],
+    ["no new test in the changed file", [{ ...e2e, before: real }], 0, false],
+    [
+      "only a contract test filled",
+      [{ ...unit, file: "packages/contracts/src/orders.test.ts" }],
+      0,
+      false,
+    ],
+  ])(
+    "code may follow the tests without a proof: %s",
+    (_, tests, todosLeft, expected) => {
+      expect(needsNoProof({ tests, todosLeft })).toBe(expected);
+    },
+  );
 });
