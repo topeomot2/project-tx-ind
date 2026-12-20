@@ -36,7 +36,7 @@ fly sprites exec --sprite <sprite> --no-port-forward -- \
 fly sprites automations create -s <sprite> factory-poll --cron '*/5 * * * *' \
   --exec -- sudo systemctl start factory-poll.service
 
-fly sprites exec --sprite <sprite> -- journalctl -u factory -u factory-poll -f
+fly sprites exec --sprite <sprite> -- sudo journalctl -u factory -u factory-poll -f
 ```
 
 The mode is `dry-run` until `/etc/tx-factory/env` says otherwise, for example

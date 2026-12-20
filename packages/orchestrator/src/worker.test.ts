@@ -1,6 +1,6 @@
 // The worker with real git, SQLite and processes; only the agents, GitHub
 // and Docker are faked. Also: recovery, limits and stopping.test.ts.
-import { readdirSync, readFileSync, utimesSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { plan, review, type Session } from "./testing/agents.ts";
@@ -105,6 +105,20 @@ describe("a dry run", () => {
 });
 
 describe("housekeeping", () => {
+  it("holds the box awake while it works, and lets go at the end", async () => {
+    const { repo, agents } = setup();
+    const log = join(repo.root, "awake.log");
+    write(repo.root, "awake", `#!/bin/sh\necho "$*" >>${log}\n`);
+    chmodSync(join(repo.root, "awake"), 0o755);
+    const deps = createDeps(repo.root, agents());
+    deps.env.spriteEnv = join(repo.root, "awake");
+    addTask(deps);
+    await work(deps, never);
+    expect(readFileSync(log, "utf8")).toBe(
+      "keep-awake --for 15m\nkeep-awake --release\n",
+    );
+  });
+
   it("deletes transcripts after 30 days", async () => {
     const { repo, agents } = setup();
     const deps = createDeps(repo.root, agents());

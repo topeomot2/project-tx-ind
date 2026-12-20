@@ -82,7 +82,7 @@ export async function work(
     }
   } finally {
     await Promise.all(running.values());
-    awake.stop();
+    await awake.stop();
   }
 }
 
@@ -277,23 +277,23 @@ function pruneTranscripts(directory: string): void {
 function keepAwake(
   program: string | undefined,
   log: (line: string) => void,
-): { stop(): void } {
-  if (program === undefined) return { stop: () => undefined };
-  const call = (...args: string[]) => {
-    promisify(execFile)(program, ["keep-awake", ...args]).catch(
-      (error: unknown) => {
-        log(`keep-awake failed: ${messageOf(error)}`);
-      },
-    );
+): { stop(): Promise<void> } {
+  if (program === undefined) return { stop: () => Promise.resolve() };
+  const call = async (...args: string[]) => {
+    try {
+      await promisify(execFile)(program, ["keep-awake", ...args]);
+    } catch (error) {
+      log(`keep-awake failed: ${messageOf(error)}`);
+    }
   };
-  call("--for", "15m");
+  void call("--for", "15m");
   const timer = setInterval(() => {
-    call("--for", "15m");
+    void call("--for", "15m");
   }, 5 * 60_000);
   return {
     stop: () => {
       clearInterval(timer);
-      call("--release");
+      return call("--release");
     },
   };
 }

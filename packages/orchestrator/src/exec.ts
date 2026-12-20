@@ -111,9 +111,7 @@ export function childEnv(
     GIT_COMMITTER_EMAIL: `${BOT}@users.noreply.github.com`,
     GIT_TERMINAL_PROMPT: "0",
     GIT_EDITOR: "true",
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "core.hooksPath",
-    GIT_CONFIG_VALUE_0: "/dev/null",
+    LEFTHOOK: "0",
   };
   for (const name of PASSED) {
     const value = source[name];
