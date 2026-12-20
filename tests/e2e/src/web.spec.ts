@@ -557,7 +557,9 @@ test("WEB-22: the browser tab names the page", async ({ browser }) => {
 test("WEB-23: the browser tab title follows the visitor", async ({ page }) => {
   await loggedInAda(page);
   // A mark on the window: a reload of the page would clear it.
-  await page.evaluate(() => Reflect.set(window, "webTwentyThree", true));
+  await page.evaluate(() => {
+    Object.assign(window, { webTwentyThree: true });
+  });
   const menu = page
     .getByRole("banner")
     .getByRole("navigation", { name: "Main" });
@@ -569,7 +571,5 @@ test("WEB-23: the browser tab title follows the visitor", async ({ page }) => {
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveTitle("Log in · Project TX");
 
-  expect(await page.evaluate(() => Reflect.get(window, "webTwentyThree"))).toBe(
-    true,
-  );
+  expect(await page.evaluate(() => "webTwentyThree" in window)).toBe(true);
 });
