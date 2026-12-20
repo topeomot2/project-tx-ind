@@ -364,6 +364,95 @@ describe("Postgres account store", () => {
     expect(aboutMe).toBe("Sixteen");
   });
 
-  it.todo("STORE-17: a verification is stored only while the user has room");
-  it.todo("STORE-18: calls at the same time cannot pass the limit together");
+  /** Tomorrow (UTC) at the given hour, on the hour. */
+  function tomorrowAt(hour: number): Date {
+    const date = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    date.setUTCHours(hour, 0, 0, 0);
+    return date;
+  }
+
+  it("STORE-17: a verification is stored only while the user has room", async () => {
+    const a = await store.insertUser({
+      name: "Store Seventeen A",
+      email: "store17a@example.com",
+      passwordHash: "h1",
+    });
+    const b = await store.insertUser({
+      name: "Store Seventeen B",
+      email: "store17b@example.com",
+      passwordHash: "h1",
+    });
+    const idA = a === "email_taken" ? "" : a.id;
+    const idB = b === "email_taken" ? "" : b.id;
+    const noon = tomorrowAt(12);
+    const eleven = tomorrowAt(11);
+    await store.insertVerification({
+      userId: idA,
+      tokenHash: "one",
+      expiresAt: noon,
+    });
+    await store.insertVerification({
+      userId: idA,
+      tokenHash: "two",
+      expiresAt: eleven,
+    });
+    await store.insertVerification({
+      userId: idB,
+      tokenHash: "b-one",
+      expiresAt: noon,
+    });
+
+    const three = await store.insertVerificationWithin({
+      userId: idA,
+      tokenHash: "three",
+      expiresAt: noon,
+      max: 1,
+      expiresAfter: eleven,
+    });
+    const takenThree = await store.takeVerification("three");
+    const four = await store.insertVerificationWithin({
+      userId: idA,
+      tokenHash: "four",
+      expiresAt: noon,
+      max: 2,
+      expiresAfter: eleven,
+    });
+    const takenFour = await store.takeVerification("four");
+
+    expect(three).toBe(false);
+    expect(takenThree).toBeUndefined();
+    expect(four).toBe(true);
+    expect(takenFour?.userId).toBe(idA);
+  });
+
+  it("STORE-18: calls at the same time cannot pass the limit together", async () => {
+    const inserted = await store.insertUser({
+      name: "Store Eighteen",
+      email: "store18@example.com",
+      passwordHash: "h1",
+    });
+    const id = inserted === "email_taken" ? "" : inserted.id;
+    const now = new Date();
+    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const hashes = Array.from({ length: 10 }, (_, i) => `store18-${String(i)}`);
+
+    const stored = await Promise.all(
+      hashes.map((tokenHash) =>
+        store.insertVerificationWithin({
+          userId: id,
+          tokenHash,
+          expiresAt: tomorrow,
+          max: 4,
+          expiresAfter: now,
+        }),
+      ),
+    );
+    const taken: boolean[] = [];
+    for (const tokenHash of hashes) {
+      taken.push((await store.takeVerification(tokenHash)) !== undefined);
+    }
+
+    expect(stored.filter(Boolean)).toHaveLength(4);
+    expect(taken).toEqual(stored);
+  });
 });
