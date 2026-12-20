@@ -1,0 +1,104 @@
+# @repo/orchestrator
+
+Factory v2's loop. It takes an issue the owner approved to a reviewed pull
+request, on one Fly.io Sprite, with code deciding every step and agents only
+doing the work in between. Used after the cutover (#78); until then it runs
+in `dry-run` mode.
+
+```
+plan x2 -> judge -> (owner's OK) -> implement -> gates -> review -> ship
+```
+
+[`src/flow.ts`](src/flow.ts) is that line, with its loops and limits, on one
+page. Read it first.
+
+## Commands
+
+`node packages/orchestrator/src/cli.ts <command>`, normally run by systemd
+([`sprite/`](../../sprite/README.md)):
+
+| Command              | Does                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `poll`               | Brings `factory.db` in line with the issues' labels. Every 5 minutes; safe to run at any time. |
+| `work`               | Cleans up after a worker that died, runs the queued tasks, exits when none is left.            |
+| `status`             | Prints each task, its agents and what they cost.                                               |
+| `add <issue> <file>` | Queues a task from a local file (`--budget <usd>`, `--minutes <n>`). For dry runs.             |
+
+## Modes
+
+`FACTORY_MODE` says what a task may do on GitHub:
+
+| Mode      | Does                                                              |
+| --------- | ----------------------------------------------------------------- |
+| `dry-run` | Nothing. The default. The task ends after the review.             |
+| `shadow`  | Pushes `shadow/<issue>`. No PR, comment or label.                 |
+| `ship`    | Pushes, opens the PR, reports stopped tasks, merges where it may. |
+
+## What stops a task
+
+One row per issue in `factory.db` (SQLite, WAL), `queued` or `running` until
+it is:
+
+- **done:** the PR is open or merged, or the mode's last step is done.
+- **blocked:** a limit was reached or progress stalled. The work is pushed to
+  `wip/<issue>`, the reason is on the issue, and the label is `needs-human`.
+  The owner's `resume` label starts a new attempt, with a fresh budget and time
+  window and the owner's comments as planner input. At `autonomy:ask` it also
+  means "plan ready": `resume` approves the plan and the same attempt goes on.
+- **failed:** more resources cannot help: main does not install or check
+  green, or the owner said `stop`.
+
+| Limit                                                | Where                                  |
+| ---------------------------------------------------- | -------------------------------------- |
+| 3 review rejections, then one new plan, then blocked | `flow.ts`                              |
+| 3 change requests answered by the planners           | `flow.ts`                              |
+| The same check failing the same way 3 times running  | `gates.ts`, `StallRule`                |
+| Time, spend and tokens per attempt                   | `config.ts`; labels `time:`, `budget:` |
+| A transient failure: 3 more tries, waits doubling    | `errors.ts`, `withRetries`             |
+
+Time counts only while the box is awake.
+
+## After a crash
+
+Every step stores its result. A new worker first kills what the old one left
+(process groups, containers, leases, tickets), puts its tasks back in the
+queue and runs the flow from the top: finished steps return their stored
+result, and the step that was cut off runs again. The judge starts it over
+from a clean worktree; the implementer goes on from its commits.
+
+Every write for a running task names the lease it holds. Leases carry a token
+that only rises, so a run that lost its lease cannot write over the next one.
+
+## Isolation
+
+- Each command and agent runs in a cgroup of its own (`processes.ts`), killed
+  whole when it ends: a test run can start process groups that outlive it
+  (#71). On a Mac it walks the process tree instead, which is good enough for
+  development only.
+- Commands get an allowlisted environment. Agents get the broker's agent
+  token, which can only call the model. Only the orchestrator's own git
+  commands get the other token, in their environment, never in an argument.
+- Issues, comments, plans, findings and test output reach an agent as data,
+  each in a tag with a random name.
+- Hooks refuse a tool call that leaves the worktree, changes a locked file or
+  pushes. The gates check the same from git afterwards.
+- Transcripts stay on the box for 30 days, with secrets masked. They are
+  never posted.
+
+Git hooks are off in task worktrees until the cutover: they check v1's branch
+names and red proof.
+
+## Settings
+
+All optional, under `orchestrator` in `factory.json`; see `SettingsSchema` in
+[`src/config.ts`](src/config.ts). How many tasks and heavy test runs go at
+once follows from the box's CPUs and memory (`box.ts`); `maxTasks` and
+`maxHeavy` can only lower it.
+
+## Tests
+
+`pnpm test` runs everything; only the agents, GitHub and Docker are fakes.
+`recovery.test.ts` kills a real worker in the middle of a task and lets the
+next one finish it. Cgroups exist only on the box, so nothing here tests
+`cgroupProcesses`. Mutation testing leaves out the modules that drive real
+git and processes (`stryker.config.js`).

@@ -2,12 +2,13 @@
 
 Builds the Fly.io Sprite that Factory v2 runs on, from this repo alone.
 
-| Script           | Runs on      | Does                                                                                                                     |
-| ---------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `bootstrap.sh`   | the Sprite   | Installs Docker, Node, pnpm and the Playwright browser, clones the repo, pulls the container images. Safe to run again.  |
-| `scrub.sh --yes` | the Sprite   | Deletes credentials, git identity, task state, worktrees, containers, logs. No undo.                                     |
-| `check-clean.sh` | the Sprite   | Fails if any of that is left. Changes nothing, and never prints a value.                                                 |
-| `golden.sh`      | your machine | All of it on an existing Sprite: bootstrap, `pnpm check` and `pnpm test:integration`, scrub, check, then the checkpoint. |
+| Script               | Runs on      | Does                                                                                                                     |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `bootstrap.sh`       | the Sprite   | Installs Docker, Node, pnpm and the Playwright browser, clones the repo, pulls the container images. Safe to run again.  |
+| `scrub.sh --yes`     | the Sprite   | Deletes credentials, git identity, task state, worktrees, containers, logs. No undo.                                     |
+| `check-clean.sh`     | the Sprite   | Fails if any of that is left. Changes nothing, and never prints a value.                                                 |
+| `install-factory.sh` | the Sprite   | Installs the orchestrator's systemd units and broker tokens (below).                                                     |
+| `golden.sh`          | your machine | All of it on an existing Sprite: bootstrap, `pnpm check` and `pnpm test:integration`, scrub, check, then the checkpoint. |
 
 ```sh
 sprite/golden.sh <sprite>                           # make a golden checkpoint
@@ -19,6 +20,28 @@ fly sprites fork <sprite> --checkpoint <version>    # or copy it to a new one
 Run `golden.sh` again after a change to `.nvmrc`, `packageManager`,
 `compose.yaml` or the Playwright version. No version is written in these
 scripts: they read them from the repo.
+
+## Run the orchestrator on it
+
+`factory.service` runs the queued tasks and exits when none is left.
+`factory-poll.service` reads the issues' labels and starts it. What they do is
+in [`packages/orchestrator`](../packages/orchestrator/README.md).
+
+```sh
+# The tokens go in on standard input, from a file with the two BROKER_* lines.
+fly sprites exec --sprite <sprite> --no-port-forward -- \
+  bash /home/sprite/project-tx-ind/sprite/install-factory.sh <broker-tokens.env
+
+# Poll every 5 minutes. This also wakes a sleeping Sprite.
+fly sprites automations create -s <sprite> factory-poll --cron '*/5 * * * *' \
+  --exec -- sudo systemctl start factory-poll.service
+
+fly sprites exec --sprite <sprite> -- sudo journalctl -u factory -u factory-poll -f
+```
+
+The mode is `dry-run` until `/etc/tx-factory/env` says otherwise, for example
+`FACTORY_MODE=shadow`. To update the code, run `bootstrap.sh` again while the
+service is stopped.
 
 ## What to know
 

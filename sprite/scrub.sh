@@ -10,6 +10,14 @@ set -euo pipefail
 
 DIR=${BOOTSTRAP_DIR:-$HOME/project-tx-ind}
 
+# First, so nothing it started is running while the rest is deleted.
+scrub_factory() {
+  sudo systemctl stop factory-poll.service factory.service 2>/dev/null || true
+  sudo rm -rf /etc/tx-factory /etc/systemd/system/factory.service \
+    /etc/systemd/system/factory-poll.service "$HOME/factory"
+  sudo systemctl daemon-reload
+}
+
 scrub_docker() {
   local ids
   ids=$(sudo docker ps --all --quiet)
@@ -79,6 +87,7 @@ main() {
     echo "scrub: deletes all task work on this box. Run with --yes." >&2
     exit 2
   fi
+  scrub_factory
   scrub_docker
   scrub_repo
   scrub_home
