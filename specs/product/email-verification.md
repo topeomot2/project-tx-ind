@@ -64,7 +64,7 @@ Tests read the email from the mail catcher (Mailpit) in `compose.yaml`.
 - **When** a caller asks for a new link for each
 - **Then** both get status `202` with no body, and no email is sent
 
-### VERIFY-7: An account gets at most 5 links an hour [draft]
+### VERIFY-7: An account gets at most 5 links an hour
 
 - **Given** a user registered a fresh email, which sent the first link,
   and has not verified; another user did the same with another email

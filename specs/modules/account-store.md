@@ -159,13 +159,13 @@ each other.
 - **Input:** insert two users, the first with `"h1"` and `aboutMe: "Sixteen"`; `setName(<first id>, "New Name")`; find both by id, and `findAboutMe(<first id>)`
 - **Expected:** the first has `name: "New Name"` and the same `email`, `passwordHash: "h1"`, `tokenVersion: 0` and `emailVerified`; the second is unchanged; `"Sixteen"`
 
-### STORE-17: A verification is stored only while the user has room [draft]
+### STORE-17: A verification is stored only while the user has room
 
 - **Input:** users `a` and `b`; `insertVerification` for `a` with `one` (expires tomorrow at 12:00) and `two` (expires tomorrow at 11:00), and for `b` with `b-one` (expires tomorrow at 12:00); then for `a`, each expiring tomorrow at 12:00: `insertVerificationWithin` with token hash `three`, `max: 1` and `expiresAfter` tomorrow at 11:00; then with `four`, `max: 2` and the same `expiresAfter`
 - **Expected:** `false`, and `takeVerification("three")` is `undefined`; `true`, and `takeVerification("four")` gives `a`'s user id
 - **Why:** `two` expires at exactly `expiresAfter`, so it does not count; `b`'s link does not count for `a`.
 
-### STORE-18: Calls at the same time cannot pass the limit together [draft]
+### STORE-18: Calls at the same time cannot pass the limit together
 
 - **Input:** a user with no links; 10 calls of `insertVerificationWithin` at once, with different token hashes, `max: 4`, `expiresAt` tomorrow and `expiresAfter` now
 - **Expected:** exactly 4 give `true`, and exactly those 4 token hashes can be taken

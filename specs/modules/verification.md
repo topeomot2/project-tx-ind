@@ -107,21 +107,21 @@ email, and a fixed clock.
   every value the store receives
 - **Expected:** no recorded value contains the token
 
-### EVER-8: Resend sends at most 5 links within an hour [draft]
+### EVER-8: Resend sends at most 5 links within an hour
 
 - **Input:** an unverified Ada; `sendLink(ada)` and then
   `resend("ada@example.com")` 6 times, all at `2026-11-27T12:00:00.000Z`
 - **Expected:** 5 emails in all; every `resend` resolves without an
   error; the tokens of all 5 emails are stored
 
-### EVER-9: A link stops counting after an hour [draft]
+### EVER-9: A link stops counting after an hour
 
 - **Input:** 5 links sent to an unverified Ada at
   `2026-11-27T12:00:00.000Z`; `resend` at `2026-11-27T12:59:59.000Z`,
   then at `2026-11-27T13:00:00.000Z`
 - **Expected:** no email; one email
 
-### EVER-10: One user's links do not count for another [draft]
+### EVER-10: One user's links do not count for another
 
 - **Input:** 5 links sent to an unverified Ada; `resend` for an
   unverified Grace at the same `now()`
