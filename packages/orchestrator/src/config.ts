@@ -52,7 +52,7 @@ const FactorySchema = z.object({
     hard: z.array(z.string()),
     light: z.array(z.string()),
   }),
-  review: z.object({ minBlockerConfidence: z.number() }),
+  review: z.object({ minBlockerConfidence: z.number().min(0).max(1) }),
   orchestrator: SettingsSchema.prefault({}),
 });
 

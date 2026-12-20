@@ -14,7 +14,7 @@ export function approveSpec(
   const ids = new Set(requirements);
   const wasDraft = /^status:\s*draft\b/m.test(header(markdown));
   let out = markdown.replace(
-    /^(###\s+([A-Z][A-Z0-9]*-\d+):.*?)\s*\[draft\]\s*$/gm,
+    /^(###\s+([A-Z][A-Z0-9]*-\d+):.*?)[ \t]*\[draft\][ \t]*$/gm,
     (line, heading: string, id: string) => (ids.has(id) ? heading : line),
   );
   if (wasDraft) {

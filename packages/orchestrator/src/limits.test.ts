@@ -86,7 +86,7 @@ describe("limits", () => {
       agents({
         reviewer: (session) => {
           commit(session, "src/sneaky.ts", "export {};\n");
-          return review({ findings: [blocker({ confidence: 50 })] });
+          return review({ findings: [blocker({ confidence: 0.5 })] });
         },
       }),
     );

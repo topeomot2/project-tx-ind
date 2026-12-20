@@ -6,7 +6,7 @@ import { REPO_ROOT } from "./testing/repo.ts";
 
 const manifest = (orchestrator?: unknown) => ({
   locked: { hard: ["docs/**"], light: ["specs/modules/**"] },
-  review: { minBlockerConfidence: 80 },
+  review: { minBlockerConfidence: 0.8 },
   ...(orchestrator === undefined ? {} : { orchestrator }),
 });
 
@@ -14,7 +14,7 @@ describe("factory.json", () => {
   it("has a default for every setting", () => {
     const { settings, locked, minBlockerConfidence } = parseFactory(manifest());
     expect(locked).toEqual(["docs/**", "specs/modules/**"]);
-    expect(minBlockerConfidence).toBe(80);
+    expect(minBlockerConfidence).toBe(0.8);
     expect(settings).toMatchObject({
       autonomy: "review",
       minutes: 120,

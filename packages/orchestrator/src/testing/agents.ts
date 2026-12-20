@@ -103,7 +103,7 @@ export const review = (more: Partial<Review> = {}): Review => ({
 export const blocker = (more: Partial<Review["findings"][number]> = {}) => ({
   severity: "blocker" as const,
   category: "correctness" as const,
-  confidence: 95,
+  confidence: 0.95,
   path: "src/a.ts",
   line: 3,
   body: "wrong",

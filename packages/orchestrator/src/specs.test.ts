@@ -10,7 +10,11 @@ issue: 3
 # Accounts
 
 ### ACC-1: Sign up
+
 ### ACC-2: Sign in [draft]
+
+- **Given** an account
+
 ### ACC-3: Sign out [draft]
 `;
 
@@ -25,7 +29,11 @@ issue: 42
 # Accounts
 
 ### ACC-1: Sign up
+
 ### ACC-2: Sign in
+
+- **Given** an account
+
 ### ACC-3: Sign out [draft]
 `);
   });

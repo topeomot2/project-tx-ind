@@ -19,6 +19,8 @@ export const TOOLS: Record<Role, string[]> = {
 };
 
 const JUDGE_OWNS = ["specs/**", "packages/contracts/**", PLANS];
+/** The implementer owns every test, also beside a locked contract. */
+const CONTRACT_TESTS = ["packages/contracts/**/*.test.ts"];
 
 /** Whether `role` may change `file` (a path in the repo). */
 export function mayChange(
@@ -32,7 +34,7 @@ export function mayChange(
     case "judge":
       return matches(JUDGE_OWNS) || !matches(locked);
     case "implementer":
-      return !matches([PLANS]) && !matches(locked);
+      return matches(CONTRACT_TESTS) || !matches([PLANS, ...locked]);
     case "plannerA":
     case "plannerB":
     case "reviewer":

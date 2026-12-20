@@ -26,10 +26,10 @@ to you.
 
 ## What you may change
 
-- **Yours:** implementation files, every test file, shared fakes in
-  `src/testing/`.
-- **Locked:** `specs/`, `packages/contracts/`, the plan, and everything
-  in `factory.json` `locked`. Hooks refuse those edits. When one of them
+- **Yours:** implementation files, every test file (also
+  `packages/contracts/**/*.test.ts`), shared fakes in `src/testing/`.
+- **Locked:** `specs/`, the rest of `packages/contracts/`, the plan, and
+  everything in `factory.json` `locked`. Hooks refuse those edits. When one of them
   is wrong, incomplete or contradicts another, write a **change request**
   (see below) instead.
 

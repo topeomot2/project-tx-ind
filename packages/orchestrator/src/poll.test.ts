@@ -7,7 +7,7 @@ import { fakeBroker } from "./testing/broker.ts";
 
 const { settings } = parseFactory({
   locked: { hard: [], light: [] },
-  review: { minBlockerConfidence: 80 },
+  review: { minBlockerConfidence: 0.8 },
 });
 const approved = { value: true as const, eventId: 1 };
 

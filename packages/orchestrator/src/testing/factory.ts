@@ -37,7 +37,7 @@ if [ -f "$home/fail/$1" ]; then cat "$home/fail/$1"; exit 1; fi
 
 const MANIFEST = {
   locked: { hard: ["docs/**", "specs/**"], light: [] },
-  review: { minBlockerConfidence: 80 },
+  review: { minBlockerConfidence: 0.8 },
 };
 
 export const SPEC = `---

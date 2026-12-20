@@ -16,6 +16,7 @@ describe("what each role may change", () => {
     ["implementer", planPathOf(7), false],
     ["implementer", "specs/product/accounts.md", false],
     ["implementer", "packages/contracts/src/a.ts", false],
+    ["implementer", "packages/contracts/src/a.test.ts", true],
     ["implementer", "docs/rules/testing.md", false],
     ["plannerA", "apps/api/src/a.ts", false],
     ["plannerB", "apps/api/src/a.ts", false],
