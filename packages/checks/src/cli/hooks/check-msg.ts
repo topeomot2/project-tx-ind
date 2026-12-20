@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
 import { messageProblems } from "../../hooks.ts";
 import { git, report } from "../shared.ts";
-import { branch, hasProof } from "./context.ts";
+import { branch, testsAreDone } from "./context.ts";
 
 const messageFile = process.argv[2] ?? ".git/COMMIT_EDITMSG";
 const message = readFileSync(messageFile, "utf8")
@@ -20,7 +20,7 @@ report(
   "The commit message breaks the rules",
   messageProblems({
     branch,
-    hasProof: hasProof(),
+    testsDone: testsAreDone(),
     proofOnly:
       staged.length > 0 && staged.every((file) => matchesGlob(file, "red/**")),
     message,

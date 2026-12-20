@@ -7,7 +7,7 @@ import {
   atRef,
   branch,
   checkEdit,
-  hasProof,
+  testsAreDone,
   manifestPaths,
 } from "./context.ts";
 
@@ -24,7 +24,7 @@ const problems = [
     branch,
     staged: staged.map(({ file }) => file),
     fill: manifestPaths().fill,
-    hasProof: hasProof(),
+    testsDone: testsAreDone(),
   }),
   ...staged.flatMap(({ file, deleted }) =>
     checkEdit(file, deleted ? undefined : (atRef("", file) ?? ""), {
