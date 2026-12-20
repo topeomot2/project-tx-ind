@@ -2,6 +2,7 @@ import {
   ChangePasswordRequestSchema,
   RegisterRequestSchema,
   UpdateAboutMeRequestSchema,
+  UpdateNameRequestSchema,
 } from "@repo/contracts";
 
 /** A message for each register form field that is not valid. */
@@ -92,6 +93,7 @@ export const changePasswordErrors: (values: {
 /** Checks the change name form. See specs/modules/web-forms.md. */
 export const nameErrors: (values: { name: string }) => {
   name?: string;
-} = () => {
-  throw new Error("NotImplemented");
-};
+} = (values) =>
+  UpdateNameRequestSchema.safeParse(values).success
+    ? {}
+    : { name: messages.name };

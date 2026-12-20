@@ -214,8 +214,21 @@ export function createApiClient({ baseUrl, fetch }: ApiClientDeps): ApiClient {
           throw unexpected("PUT", "/users/me/password", response);
       }
     },
-    updateName() {
-      throw new Error("NotImplemented");
+    async updateName(token, request) {
+      const response = await send("PUT", "/users/me/name", {
+        body: request,
+        token,
+      });
+      switch (response.status) {
+        case 200:
+          return { ok: true, value: await read(response, UserSchema) };
+        case 401:
+          return { ok: false, code: "unauthenticated" };
+        case 400:
+          return { ok: false, code: "validation_failed" };
+        default:
+          throw unexpected("PUT", "/users/me/name", response);
+      }
     },
   };
 }
