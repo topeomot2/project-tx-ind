@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { ApiClient } from "./client.ts";
 import { Menu } from "./Menu.tsx";
 import { usePath } from "./navigation.ts";
@@ -21,9 +22,26 @@ export interface AppProps {
   onThemeChoice: (choice: ThemeChoice) => void;
 }
 
+/**
+ * The name of each page in the browser tab (WEB-22): the menu's name, or
+ * the heading for pages the menu does not list.
+ */
+const pageNames: Readonly<Record<string, string>> = {
+  "/login": "Log in",
+  "/register": "Create an account",
+  "/verify-email": "Verify your email",
+  "/": "Home",
+  "/about-me": "About me",
+  "/personal-details": "Edit personal details",
+  "/change-password": "Change password",
+};
+
 /** The pages of specs/product/web.md and about-me.md, by path. */
 export function App({ client, session, themeChoice, onThemeChoice }: AppProps) {
   const path = usePath();
+  useEffect(() => {
+    document.title = `${pageNames[path] ?? "Page not found"} · Project TX`;
+  }, [path]);
   return (
     <>
       <header>
