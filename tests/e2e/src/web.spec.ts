@@ -521,3 +521,7 @@ test("WEB-21: an address the web app does not know says so", async ({
   await expectPageNotFound(visitor, loggedOutMenu);
   await expectPageNotFound(ada, loggedInMenu);
 });
+
+test.fixme("WEB-22: the browser tab names the page", () => {});
+
+test.fixme("WEB-23: the browser tab title follows the visitor", () => {});

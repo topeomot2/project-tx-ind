@@ -1,7 +1,7 @@
 ---
 id: WEB
 status: approved
-issue: 54
+issue: 85
 contracts:
   [
     ApiError,
@@ -185,6 +185,29 @@ The tracer bullet.
 - **When** each opens `/no-such-page`
 - **Then** each stays on `/no-such-page` and sees the heading "Page not found" and the text "There is no page at /no-such-page."; the menu (NAV-1 for the visitor who has not logged in, NAV-2 for Ada) is shown and none of its links is current
 
+### WEB-22: The browser tab names the page
+
+- **Given** a visitor who has not logged in, and a visitor logged in as Ada (a verified account for `Ada Lovelace` with the password `correct horse battery`)
+- **When** the visitor who has not logged in opens `/login`, `/register`, `/verify-email?token=nope` and `/no-such-page`, and Ada opens `/`, `/about-me`, `/personal-details` and `/change-password`
+- **Then** the document title on each page is exactly:
+
+| Address                    | Title                                |
+| -------------------------- | ------------------------------------ |
+| `/login`                   | `Log in · Project TX`                |
+| `/register`                | `Create an account · Project TX`     |
+| `/verify-email?token=nope` | `Verify your email · Project TX`     |
+| `/no-such-page`            | `Page not found · Project TX`        |
+| `/`                        | `Home · Project TX`                  |
+| `/about-me`                | `About me · Project TX`              |
+| `/personal-details`        | `Edit personal details · Project TX` |
+| `/change-password`         | `Change password · Project TX`       |
+
+### WEB-23: The browser tab title follows the visitor
+
+- **Given** a visitor logged in as Ada, on `/`
+- **When** they press "About me" in the menu, then go back with the browser's back button, then press "Log out"
+- **Then** the document title is `About me · Project TX`, then `Home · Project TX`, then `Log in · Project TX`, without a reload of the page
+
 ## Out of scope
 
 - Password reset, email verification, "remember me" choices.
@@ -212,3 +235,9 @@ Proposed answers, approved with this spec by Temitope, 2026-11-28:
   `localStorage`, so it survives a reload and closing the tab until it
   expires. The trade-off: script injected into the page could read it, so
   the web app adds no third-party scripts.
+
+Proposed answers, approved with issue #85 by Temitope, 2026-12-20:
+
+- The page's name comes first, because a narrow tab shows only the start of its title.
+- The names are the ones the menu uses, so `/` is "Home" and not "Welcome, Ada Lovelace". Pages the menu does not list use their heading.
+- `/verify-email` keeps one title, whether the link works or not.
