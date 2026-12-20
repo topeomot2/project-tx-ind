@@ -1,0 +1,48 @@
+{
+  "commit": "9c43e2577b5f4449b0609c4457308c2cce9abaae",
+  "recordedAt": "2026-12-20T06:38:53.301Z",
+  "results": [
+    {
+      "id": "ACC-22",
+      "title": "ACC-22: update name replaces the name and keeps the session",
+      "file": "apps/api/src/accounts.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "ACC-23",
+      "title": "ACC-23: update name changes only that user's name",
+      "file": "apps/api/src/accounts.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "ACC-24",
+      "title": "ACC-24: update name needs a valid token",
+      "file": "apps/api/src/accounts.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "WCL-19",
+      "title": "WCL-19: unexpected answers throw for update name",
+      "file": "apps/web/src/client.property.test.ts",
+      "reason": "assertion",
+      "message": "Error: Property failed after 1 tests"
+    },
+    {
+      "id": "WCL-18",
+      "title": "WCL-18: update name sends the body and the token",
+      "file": "apps/web/src/client.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    },
+    {
+      "id": "WFORM-10",
+      "title": "WFORM-10: the change name form checks the name",
+      "file": "apps/web/src/forms.test.ts",
+      "reason": "not-implemented",
+      "message": "Error: NotImplemented"
+    }
+  ]
+}

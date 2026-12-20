@@ -130,8 +130,8 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     async setAboutMe(userId, aboutMe) {
       await sql`update users set about_me = ${aboutMe} where id = ${userId}`;
     },
-    setName() {
-      throw new Error("NotImplemented");
+    async setName(userId, name) {
+      await sql`update users set name = ${name} where id = ${userId}`;
     },
   };
 }

@@ -176,5 +176,63 @@ describe("api client change password", () => {
 });
 
 describe("api client update name", () => {
-  it.todo("WCL-19: unexpected answers throw for update name");
+  it("WCL-19: unexpected answers throw for update name", async () => {
+    const isObject = (value: unknown): value is Record<string, unknown> =>
+      typeof value === "object" && value !== null && !Array.isArray(value);
+    const id = "0b6c8d62-6f43-4f53-9c4b-3a1d8f2e9a10";
+
+    // A status not in the updateName row: 200, 400 and 401 are.
+    const otherStatus = fc
+      .integer({ min: 200, max: 599 })
+      .filter((status) => ![200, 400, 401].includes(status))
+      .map((status) => ({
+        status,
+        json: [204, 205, 304].includes(status)
+          ? undefined
+          : { code: "internal_error", message: "Something went wrong." },
+      }));
+    // A 200 whose body is not a User: { id: uuid, name, email }, strict.
+    const notUser = fc.oneof(
+      fc.constant(undefined),
+      fc.constant({ id: "not-a-uuid", name: "Ada King", email: "a@b.co" }),
+      fc.constant({ id, name: "", email: "ada@example.com" }),
+      fc.constant({ id, name: "Ada King", email: "not an email" }),
+      fc.constant({ id, name: "Ada King" }),
+      fc.constant({ name: "Ada King", email: "ada@example.com" }),
+      fc.constant({
+        id,
+        name: "Ada King",
+        email: "ada@example.com",
+        passwordHash: "h1",
+      }),
+      fc
+        .jsonValue()
+        .filter(
+          (body) =>
+            !(
+              isObject(body) &&
+              "id" in body &&
+              "name" in body &&
+              "email" in body
+            ),
+        ),
+    );
+    const bad200 = notUser.map((json) => ({ status: 200, json }));
+
+    await fc.assert(
+      fc.asyncProperty(fc.oneof(otherStatus, bad200), async (reply) => {
+        const fake = fakeFetch(reply);
+        const client = createApiClient({
+          baseUrl: "/api",
+          fetch: fake.fetch,
+        });
+
+        await expect(
+          (async () => client.updateName("T", { name: "Ada King" }))(),
+        ).rejects.toThrow(Error);
+        // The request went out; the answer is what was unexpected.
+        expect(fake.sent).toHaveLength(1);
+      }),
+    );
+  });
 });
