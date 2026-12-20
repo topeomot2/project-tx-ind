@@ -1,5 +1,6 @@
 import {
   ChangePasswordRequestSchema,
+  UpdateNameRequestSchema,
   RegisterRequestSchema,
   UpdateAboutMeRequestSchema,
 } from "@repo/contracts";
@@ -90,8 +91,8 @@ export const changePasswordErrors: (values: {
 };
 
 /** Checks the change name form. See specs/modules/web-forms.md. */
-export const nameErrors: (values: { name: string }) => {
-  name?: string;
-} = () => {
-  throw new Error("NotImplemented");
-};
+export function nameErrors(values: { name: string }): { name?: string } {
+  return UpdateNameRequestSchema.safeParse(values).success
+    ? {}
+    : { name: messages.name };
+}

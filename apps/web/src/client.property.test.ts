@@ -174,3 +174,39 @@ describe("api client change password", () => {
     );
   });
 });
+
+describe("api client update name", () => {
+  it("WCL-19: unexpected answers throw for update name", async () => {
+    const status = fc
+      .integer({ min: 200, max: 599 })
+      .filter((s) => ![200, 400, 401].includes(s));
+
+    await fc.assert(
+      fc.asyncProperty(status, async (code) => {
+        const json = [204, 205, 304].includes(code)
+          ? undefined
+          : { code: "internal_error", message: "Something went wrong." };
+        const fake = fakeFetch({ status: code, json });
+        const client = createApiClient({ baseUrl: "/api", fetch: fake.fetch });
+
+        await expect(client.updateName("T", { name: "Ada" })).rejects.toThrow(
+          Error,
+        );
+        expect(fake.sent).toHaveLength(1);
+      }),
+    );
+    const user = {
+      id: "0b6c8d62-6f43-4f53-9c4b-3a1d8f2e9a10",
+      name: "Ada",
+      email: "ada@example.com",
+    };
+    for (const json of [{}, { ...user, passwordHash: "x" }]) {
+      const fake = fakeFetch({ status: 200, json });
+      const client = createApiClient({ baseUrl: "/api", fetch: fake.fetch });
+
+      await expect(client.updateName("T", { name: "Ada" })).rejects.toThrow(
+        Error,
+      );
+    }
+  });
+});
