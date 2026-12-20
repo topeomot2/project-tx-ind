@@ -3,7 +3,10 @@ import { createHash, randomBytes } from "node:crypto";
 import type { AccountStore, Result } from "./accounts.ts";
 import type { Mailer } from "./mailer.ts";
 
-const linkMilliseconds = 24 * 60 * 60 * 1000;
+const hourMilliseconds = 60 * 60 * 1000;
+const linkMilliseconds = 24 * hourMilliseconds;
+/** At most this many links are sent to one user within an hour. */
+const maxLinksAnHour = 5;
 
 /** Sends and checks verification links. See specs/modules/verification.md. */
 export interface Verification {
@@ -31,14 +34,32 @@ export function createVerification({
   now,
   webUrl,
 }: VerificationDeps): Verification {
-  async function sendLink(user: { id: string; email: string }) {
+  /** Stores a link for the user; with a limit, returns false if none fits. */
+  async function sendLink(
+    user: { id: string; email: string },
+    limited = false,
+  ) {
     // Safeguard: 32 random bytes, base64url.
     const token = randomBytes(32).toString("base64url");
-    await store.insertVerification({
+    const at = now().getTime();
+    const verification = {
       userId: user.id,
       tokenHash: hashOf(token),
-      expiresAt: new Date(now().getTime() + linkMilliseconds),
-    });
+      expiresAt: new Date(at + linkMilliseconds),
+    };
+    if (limited) {
+      // A link sent within the last hour expires later than 23 hours from now.
+      const stored = await store.insertVerificationWithin({
+        ...verification,
+        max: maxLinksAnHour,
+        expiresAfter: new Date(at + linkMilliseconds - hourMilliseconds),
+      });
+      if (!stored) {
+        return;
+      }
+    } else {
+      await store.insertVerification(verification);
+    }
     const link = `${webUrl}/verify-email?token=${token}`;
     await mailer.send({
       to: user.email,
@@ -63,7 +84,7 @@ export function createVerification({
     async resend(email) {
       const user = await store.findUserByEmail(email.toLowerCase());
       if (user !== undefined && !user.emailVerified) {
-        await sendLink(user);
+        await sendLink(user, true);
       }
     },
   };
