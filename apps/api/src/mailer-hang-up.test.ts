@@ -18,6 +18,18 @@ async function startServer(onSocket: (socket: Socket) => void) {
  * without replying, so the message may have been delivered.
  */
 function hangUpAfterMessage(socket: Socket) {
+  answerAfterMessage(socket, undefined);
+}
+
+/**
+ * Answers like an SMTP server up to the end of the message, then sends
+ * `reply`, or hangs up without one when it is undefined.
+ */
+function answerAfterMessage(
+  socket: Socket,
+  reply: string | undefined,
+  onMessage: (message: string) => void = () => undefined,
+) {
   let buffered = "";
   let inData = false;
   socket.write("220 test ESMTP\r\n");
@@ -26,7 +38,12 @@ function hangUpAfterMessage(socket: Socket) {
     for (;;) {
       if (inData) {
         if (buffered.includes("\r\n.\r\n")) {
-          socket.destroy();
+          onMessage(buffered);
+          if (reply === undefined) {
+            socket.destroy();
+          } else {
+            socket.end(reply);
+          }
         }
         return;
       }
@@ -103,6 +120,66 @@ describe("smtp mailer when the server hangs up", () => {
 
     expect(failure).toBeInstanceOf(Error);
     expect(failure).not.toBeInstanceOf(MailRejected);
+    await mailer.close();
+  });
+
+  it("with a refusal after the message, the email was certainly not sent", async () => {
+    const { server, url } = await startServer((socket) => {
+      answerAfterMessage(socket, "554 rejected\r\n");
+    });
+    running = server;
+    const mailer = createSmtpMailer({ url, from: "no-reply@example.com" });
+
+    await expect(mailer.send(email)).rejects.toBeInstanceOf(MailRejected);
+    await mailer.close();
+  });
+
+  it("with a temporary refusal before the message, the email was certainly not sent", async () => {
+    const { server, url } = await startServer((socket) => {
+      socket.end("421 busy\r\n");
+    });
+    running = server;
+    const mailer = createSmtpMailer({ url, from: "no-reply@example.com" });
+
+    await expect(mailer.send(email)).rejects.toBeInstanceOf(MailRejected);
+    await mailer.close();
+  });
+
+  it("with a refusal, the error says so and keeps the server's reply", async () => {
+    const { server, url } = await startServer((socket) => {
+      answerAfterMessage(socket, "400 try later\r\n");
+    });
+    running = server;
+    const mailer = createSmtpMailer({ url, from: "no-reply@example.com" });
+
+    const failure = await mailer.send(email).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(MailRejected);
+    expect(failure).toMatchObject({
+      name: "MailRejected",
+      message: "The SMTP server did not take the email",
+      cause: { responseCode: 400 },
+    });
+    await mailer.close();
+  });
+
+  it("does not happen when the server takes the message, which holds the text", async () => {
+    const messages: string[] = [];
+    const { server, url } = await startServer((socket) => {
+      answerAfterMessage(socket, "250 queued\r\n", (message) => {
+        messages.push(message);
+      });
+    });
+    running = server;
+    const mailer = createSmtpMailer({ url, from: "no-reply@example.com" });
+
+    await mailer.send(email);
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("Body text");
     await mailer.close();
   });
 });

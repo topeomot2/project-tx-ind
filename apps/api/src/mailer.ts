@@ -25,53 +25,18 @@ export class MailRejected extends Error {
   }
 }
 
-/** Steps that fail before any message is handed to the server. */
-const failsBeforeMessage = new Set([
-  "EDNS",
-  "ETLS",
-  "EREQUIRETLS",
-  "EAUTH",
-  "EENVELOPE",
-]);
-/** Timeouts while connecting, before the server can take a message. */
-const timeoutsBeforeMessage = new Set([
-  "CONNECT_TIMEOUT",
-  "GREETING_TIMEOUT",
-  "UPGRADE_TIMEOUT",
-]);
-/** Socket errors that only happen while opening the connection. */
-const connectErrors = new Set([
-  "ECONNREFUSED",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "ENOTFOUND",
-  "EAI_AGAIN",
-]);
-
 /**
- * True when the email was certainly not sent: an SMTP reply of 400 or more,
- * or a failure before the message reached the server. A connection lost
- * later, such as after the message, may still have delivered it.
+ * True when the server refused the message with an SMTP reply of 400 or
+ * more, such as a 554 after the message. Any other failure once the
+ * message was handed over, such as a lost connection, may still have
+ * delivered it.
  */
-function isNotSent(error: unknown): boolean {
+function isRefused(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
     return false;
   }
   const responseCode = "responseCode" in error ? error.responseCode : undefined;
-  if (typeof responseCode === "number" && responseCode >= 400) {
-    return true;
-  }
-  const code = "code" in error ? error.code : undefined;
-  const originalCode = "originalCode" in error ? error.originalCode : undefined;
-  const timeoutType = "timeoutType" in error ? error.timeoutType : undefined;
-  return (
-    (typeof code === "string" &&
-      (failsBeforeMessage.has(code) || connectErrors.has(code))) ||
-    (typeof originalCode === "string" && connectErrors.has(originalCode)) ||
-    (code === "ETIMEDOUT" &&
-      typeof timeoutType === "string" &&
-      timeoutsBeforeMessage.has(timeoutType))
-  );
+  return typeof responseCode === "number" && responseCode >= 400;
 }
 
 /** An SMTP Mailer. See specs/modules/mailer.md. */
@@ -100,10 +65,10 @@ export function createSmtpMailer({
       try {
         await transport.sendMail({ from, to, subject, text: stream });
       } catch (error) {
-        // Only a failure known to come before the message, or the server's
+        // A failure before the message was handed over, or the server's
         // own refusal, means it was not sent. If the connection drops after
         // the message, the email may still have been delivered.
-        throw !progress.handedOver || isNotSent(error)
+        throw !progress.handedOver || isRefused(error)
           ? new MailRejected(error)
           : error;
       }
