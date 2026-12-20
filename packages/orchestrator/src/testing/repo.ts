@@ -71,8 +71,11 @@ export function createRepo(files: Record<string, string>): TestRepo {
     git,
     pushToMain,
     remoteHead: (branch) =>
+      // Named outright: some machines' git refuses to find a bare repository
+      // by itself (safe.bareRepository=explicit).
       git(
-        remote,
+        root,
+        `--git-dir=${remote}`,
         "for-each-ref",
         "--format=%(objectname)",
         `refs/heads/${branch}`,
