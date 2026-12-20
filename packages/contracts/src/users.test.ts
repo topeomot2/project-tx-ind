@@ -4,6 +4,7 @@ import {
   AboutMeTextSchema,
   ChangePasswordRequestSchema,
   LogInRequestSchema,
+  NameSchema,
   RegisterRequestSchema,
   ResendVerificationRequestSchema,
   SessionSchema,
@@ -287,5 +288,28 @@ describe("UpdateNameRequestSchema", () => {
     },
   ])("UCON-19: $label is valid: $valid", ({ body, valid }) => {
     expect(UpdateNameRequestSchema.safeParse(body).success).toBe(valid);
+  });
+});
+
+describe("the null character", () => {
+  const nul = String.fromCharCode(0);
+  const soh = String.fromCharCode(1);
+
+  it.each([
+    { label: "a null in the middle", text: `A${nul}da`, valid: false },
+    { label: "a null alone", text: nul, valid: false },
+    { label: "a null at the end", text: `Ada${nul}`, valid: false },
+    { label: "U+0001 in the middle", text: `A${soh}da`, valid: true },
+  ])("UCON-20: a name with $label is valid: $valid", ({ text, valid }) => {
+    expect(NameSchema.safeParse(text).success).toBe(valid);
+  });
+
+  it.each([
+    { label: "a null in the middle", text: `x${nul}y`, valid: false },
+    { label: "a null alone", text: nul, valid: false },
+    { label: "U+0001 in the middle", text: `x${soh}y`, valid: true },
+    { label: "a line break and a tab", text: "x\n\ty", valid: true },
+  ])("UCON-20: an About Me with $label is valid: $valid", ({ text, valid }) => {
+    expect(AboutMeTextSchema.safeParse(text).success).toBe(valid);
   });
 });

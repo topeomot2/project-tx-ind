@@ -21,7 +21,8 @@ web pages are `/about-me` and `/personal-details`. As in
 `specs/product/web.md`, tests run the web app and the api on different
 origins, read emails from Mailpit, and find elements by role and
 accessible name. "Ada" is a verified account for `Ada Lovelace` with
-the password `correct horse battery`.
+the password `correct horse battery`. `<NUL>` stands for the null
+character, U+0000.
 
 ### ABOUT-1: Registering with an About Me keeps it
 
@@ -151,6 +152,16 @@ The tracer bullet.
 - **Then** they are on `/personal-details`, the "About me" text box holds
   their current About Me, and after "Save" they are back on `/about-me`
   (ABOUT-9)
+
+### ABOUT-15: Changing the About Me refuses a null character [draft]
+
+- **Given** Ada is logged in with token `T` and her About Me is
+  `I like engines.`
+- **When** a caller sends `PUT /users/me/about` with token `T` and
+  `{ aboutMe: "x<NUL>y" }`
+- **Then** it gets status `400` and an `ApiError` with
+  `code: "validation_failed"`, and `GET /users/me/about` still gives
+  `I like engines.`
 
 ## Out of scope
 

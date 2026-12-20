@@ -20,24 +20,38 @@ describe("PasswordSchema properties", () => {
 });
 
 describe("AboutMeTextSchema properties", () => {
-  it("UCON-18: accepts an About Me exactly when its trimmed form has at most 1000 code points", () => {
+  it("UCON-18: accepts an About Me exactly when its trimmed form has at most 1000 code points and holds no U+0000", () => {
     // Non-space code points between outer spaces: the trimmed length is
-    // the number of parts, known from the generator.
+    // the number of parts, known from the generator. Whether a null is in
+    // the text is known from the generator too.
+    const nul = String.fromCharCode(0);
     const letter = fc
       .string({ unit: "binary", minLength: 1, maxLength: 1 })
-      .filter((part) => part.trim() === part && part.trim() !== "");
+      .filter(
+        (part) => part.trim() === part && part.trim() !== "" && part !== nul,
+      );
     const text = fc.record({
       parts: fc.array(letter, { minLength: 950, maxLength: 1050 }),
       before: fc.nat({ max: 3 }),
       after: fc.nat({ max: 3 }),
+      // Where to put nulls, as indexes into the parts. Most runs get
+      // none; the rest get one or more, so both outcomes are common.
+      nulls: fc.oneof(
+        fc.constant<number[]>([]),
+        fc.array(fc.nat({ max: 1049 }), { minLength: 1, maxLength: 3 }),
+      ),
     });
 
     fc.assert(
-      fc.property(text, ({ parts, before, after }) => {
-        const raw = " ".repeat(before) + parts.join("") + " ".repeat(after);
+      fc.property(text, ({ parts, before, after, nulls }) => {
+        const withNulls = parts.map((part, index) =>
+          nulls.includes(index) ? nul : part,
+        );
+        const holdsNull = nulls.some((index) => index < parts.length);
+        const raw = " ".repeat(before) + withNulls.join("") + " ".repeat(after);
 
         expect(AboutMeTextSchema.safeParse(raw).success).toBe(
-          parts.length <= 1000,
+          parts.length <= 1000 && !holdsNull,
         );
       }),
     );
