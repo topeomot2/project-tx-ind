@@ -14,6 +14,7 @@
     "@anthropic-ai/claude-agent-sdk": "catalog:",
     "@anthropic-ai/sdk": "catalog:",
     "@modelcontextprotocol/sdk": "catalog:",
+    "@openai/codex": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

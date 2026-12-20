@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { plan, review, type Session } from "./testing/agents.ts";
+import { blocker, plan, review, type Session } from "./testing/agents.ts";
 import { addTask, createDeps, pnpmCalls } from "./testing/factory.ts";
 import { write } from "./testing/repo.ts";
 import { never, setup } from "./testing/setup.ts";
@@ -102,6 +102,30 @@ describe("a dry run", () => {
     expect(env?.["ANTHROPIC_AUTH_TOKEN"]).toBe("agent-token-value");
     expect(env?.["ANTHROPIC_BASE_URL"]).toMatch(/\/anthropic$/);
     expect(JSON.stringify(env)).not.toContain("orchestrator-token-value");
+  });
+
+  it("shows a review after a fix the review that sent the work back", async () => {
+    const { repo, agents } = setup();
+    const prompts: string[] = [];
+    const deps = createDeps(
+      repo.root,
+      agents({
+        reviewer: (session) => {
+          prompts.push(session.prompt);
+          return prompts.length === 1
+            ? review({ findings: [blocker({ body: "the first blocker" })] })
+            : review();
+        },
+      }),
+    );
+    addTask(deps);
+    await work(deps, never);
+    expect(deps.db.task(7)?.state).toBe("done");
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).not.toContain("your review of an earlier version");
+    expect(prompts[1]).toContain("your review of an earlier version");
+    expect(prompts[1]).toContain("the first blocker");
+    expect(prompts[1]).toContain("Review the whole diff again");
   });
 
   it("runs two tasks at once, each in its own worktree", async () => {

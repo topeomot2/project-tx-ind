@@ -10,6 +10,7 @@ import { pktLine } from "./pktline.ts";
 const ORCH = "o".repeat(40);
 const AGENT = "a".repeat(40);
 const KEY = "sk-ant-real-key-never-leaves-the-broker";
+const OPENAI_KEY = "sk-openai-real-key-never-leaves-the-broker";
 const A = "a".repeat(40);
 const B = "b".repeat(40);
 const ZERO = "0".repeat(40);
@@ -26,6 +27,8 @@ const settings: BrokerSettings = {
   maxBudgetUsd: 200,
   anthropicUpstream: "https://anthropic.test",
   anthropicApiKey: KEY,
+  openaiUpstream: "https://openai.test",
+  openaiApiKey: OPENAI_KEY,
   gitUpstream: "https://git.test",
   orchestratorToken: ORCH,
   agentToken: AGENT,
@@ -454,6 +457,101 @@ describe("Anthropic proxy", () => {
       ...(method === "POST" ? { body: {} } : {}),
     });
     expect(response.status).toBe(404);
+    expect(upstream).toHaveLength(0);
+  });
+});
+
+describe("OpenAI proxy", () => {
+  it("adds the real key after the request leaves the box, and drops the broker token", async () => {
+    const response = await call("/openai/v1/responses", {
+      token: AGENT,
+      event: null,
+      body: { model: "gpt-6.2-sol", input: [] },
+      headers: {
+        originator: "codex_exec",
+        "session-id": "s1",
+        "x-codex-window-id": "w1",
+        "x-other": "dropped",
+      },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("upstream body");
+    const sent = upstream[0];
+    expect(sent?.url).toBe("https://openai.test/v1/responses");
+    expect(sent?.method).toBe("POST");
+    expect(sent?.headers.get("authorization")).toBe(`Bearer ${OPENAI_KEY}`);
+    expect(sent?.headers.get("x-api-key")).toBeNull();
+    expect(sent?.headers.get("originator")).toBe("codex_exec");
+    expect(sent?.headers.get("session-id")).toBe("s1");
+    expect(sent?.headers.get("x-codex-window-id")).toBe("w1");
+    expect(sent?.headers.get("x-other")).toBeNull();
+    expect(JSON.parse(new TextDecoder().decode(sent?.body))).toMatchObject({
+      model: "gpt-6.2-sol",
+    });
+    expect(logs[0]).toMatchObject({
+      actor: "agent",
+      action: "openai",
+      outcome: "allowed",
+    });
+    expect(logs[0]?.event).toMatch(/^req-/);
+  });
+
+  it("proxies compaction and the model list", async () => {
+    expect(
+      (await call("/openai/v1/responses/compact", { token: AGENT, body: {} }))
+        .status,
+    ).toBe(200);
+    expect((await call("/openai/v1/models", { token: AGENT })).status).toBe(
+      200,
+    );
+    expect(upstream.map((u) => `${u.method} ${u.url}`)).toEqual([
+      "POST https://openai.test/v1/responses/compact",
+      "GET https://openai.test/v1/models",
+    ]);
+  });
+
+  it.each([
+    ["GET", "/openai/v1/responses"],
+    ["POST", "/openai/v1/chat/completions"],
+    ["POST", "/openai/v1/files"],
+    ["GET", "/openai/v1/responses/resp_1"],
+    ["POST", "/openai/v1/organization/admin_api_keys"],
+    ["POST", "/openai/x/v1/responses"],
+    ["GET", "/openai/v1/models/gpt-6.2-sol"],
+  ])("refuses %s %s", async (method, path) => {
+    const response = await call(path, {
+      token: AGENT,
+      method,
+      ...(method === "POST" ? { body: {} } : {}),
+    });
+    expect(response.status).toBe(404);
+    expect(upstream).toHaveLength(0);
+  });
+
+  it("is off, with a 503, when the broker has no OpenAI key", async () => {
+    const keyless = createApp({
+      settings: { ...settings, openaiApiKey: undefined },
+      github,
+      facts: createRepoFacts(github, settings.repo),
+      fetch: () => Promise.reject(new Error("must not be called")),
+      log: (entry) => logs.push(entry),
+      now: () => new Date("2026-12-19T12:00:00Z"),
+    });
+    const response = await keyless.request("/openai/v1/responses", {
+      method: "POST",
+      headers: { authorization: `Bearer ${AGENT}` },
+      body: "{}",
+    });
+    expect(response.status).toBe(503);
+    expect(logs[0]).toMatchObject({ outcome: "refused", status: 503 });
+  });
+
+  it("refuses a wrong token", async () => {
+    const response = await call("/openai/v1/responses", {
+      token: "x".repeat(40),
+      body: {},
+    });
+    expect(response.status).toBe(401);
     expect(upstream).toHaveLength(0);
   });
 });

@@ -3,7 +3,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { parseOutput, runAgent, type Query } from "./agent.ts";
+import { parseOutput, runAgent, type AgentRun, type Query } from "./agent.ts";
+import { runCodex, runsOnCodex } from "./codex.ts";
 import type { Env, Factory, Role } from "./config.ts";
 import type { Db, Lease, Task } from "./db.ts";
 import {
@@ -142,7 +143,7 @@ export async function openTask(
       const id = db.startAgent({ issue, attempt, role, model });
       open.set(id, maxBudgetUsd);
       const group = processes.group(`${runId}.agent${String(id)}`);
-      const end = await runAgent(deps.query, {
+      const session: AgentRun = {
         role,
         model,
         effort: factory.settings.effort,
@@ -180,7 +181,16 @@ export async function openTask(
             );
           }
         },
-      });
+      };
+      const end = runsOnCodex(model)
+        ? await runCodex({
+            ...session,
+            command: env.codex,
+            brokerUrl: env.brokerUrl,
+            agentToken: env.agentToken,
+            home: join(env.stateDir, "codex", String(issue), String(id)),
+          })
+        : await runAgent(deps.query, session);
       open.delete(id);
       const close = (outcome: string) => {
         db.endAgent(id, {
@@ -342,7 +352,7 @@ export async function openTask(
       return workGates(tools, { lockedAt });
     },
 
-    review: (plan, work) =>
+    review: (plan, work, previous) =>
       unchanged(async () => {
         const base = await worktree.mergeBase();
         return agent(
@@ -352,6 +362,11 @@ export async function openTask(
             ...facts,
             `Base commit: ${base} (see \`git diff ${base} HEAD\`)`,
             `Requirements: ${plan.requirements.map((x) => x.id).join(", ")}`,
+            ...(previous === undefined
+              ? []
+              : [
+                  "You reviewed an earlier version of this work: your review is below. Review the whole diff again, not only what changed since, and check each of its blockers again.",
+                ]),
           ],
           [
             issueData,
@@ -359,6 +374,14 @@ export async function openTask(
               label: "the implementer's report",
               text: JSON.stringify(work, null, 2),
             },
+            ...(previous === undefined
+              ? []
+              : [
+                  {
+                    label: "your review of an earlier version",
+                    text: JSON.stringify(previous, null, 2),
+                  },
+                ]),
           ],
         );
       }),

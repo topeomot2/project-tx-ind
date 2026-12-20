@@ -28,8 +28,10 @@ const SettingsSchema = z.strictObject({
   maxTasks: z.number().int().positive().optional(),
   maxHeavy: z.number().int().positive().optional(),
   /**
-   * The planners differ from each other, the judge runs on the reviewer's
-   * model, and the reviewer's differs from the implementer's.
+   * The planners differ from each other, and the reviewer's differs from
+   * the implementer's. The reviewer runs on OpenAI's model through Codex
+   * (codex.ts), as v1's review does, so a different model family checks
+   * what the Claude agents wrote.
    */
   models: z
     .strictObject({
@@ -37,7 +39,7 @@ const SettingsSchema = z.strictObject({
       plannerB: model.default("claude-sonnet-5-5"),
       judge: model.default("claude-opus-5-5"),
       implementer: model.default("claude-sonnet-5-5"),
-      reviewer: model.default("claude-opus-5-5"),
+      reviewer: model.default("gpt-6.2-sol"),
     })
     .prefault({}),
   /** How hard every agent thinks. Unset, it would differ per model. */
@@ -90,6 +92,8 @@ const EnvSchema = z.object({
   BROKER_URL: z.url().transform((url) => url.replace(/\/+$/, "")),
   /** Set by systemd (LoadCredential). Holds the two token files. */
   CREDENTIALS_DIRECTORY: z.string().startsWith("/"),
+  /** The Codex CLI, for a role on OpenAI's model. Unset: the pinned one. */
+  FACTORY_CODEX: z.string().min(1).optional(),
   /** Program that holds the box awake (`<program> keep-awake --for 15m`). */
   FACTORY_SPRITE_ENV: z.string().optional(),
 });
@@ -102,6 +106,7 @@ export interface Env {
   orchestratorToken: string;
   agentToken: string;
   spriteEnv: string | undefined;
+  codex: string;
 }
 
 /** Parses the environment, or throws naming every bad variable. */
@@ -130,5 +135,11 @@ export function parseEnv(
     orchestratorToken: token("orchestrator-token"),
     agentToken: token("agent-token"),
     spriteEnv: env.FACTORY_SPRITE_ENV,
+    codex:
+      env.FACTORY_CODEX ??
+      join(
+        env.FACTORY_REPO_DIR,
+        "packages/orchestrator/node_modules/.bin/codex",
+      ),
   };
 }
