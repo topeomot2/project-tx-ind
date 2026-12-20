@@ -1,6 +1,12 @@
 // The worker with real git, SQLite and processes; only the agents, GitHub
 // and Docker are faked. Also: recovery, limits and stopping.test.ts.
-import { chmodSync, readdirSync, readFileSync, utimesSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  utimesSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { plan, review, type Session } from "./testing/agents.ts";
@@ -58,6 +64,25 @@ describe("a dry run", () => {
     expect(deps.db.spent(7, 1)).toEqual({ usd: 1.25, tokens: 1000 });
     expect(deps.db.leases()).toEqual([]);
     expect(readdirSync(join(repo.root, "state/transcripts"))).toHaveLength(5);
+  });
+
+  it("pushes a shadow branch from the main it started on, whatever v1 merges", async () => {
+    const { repo, tree, git, agents } = setup();
+    const deps = createDeps(
+      repo.root,
+      agents({
+        reviewer: () => {
+          repo.pushToMain("src/v1.ts", "export {};\n");
+          return review();
+        },
+      }),
+      { mode: "shadow" },
+    );
+    addTask(deps);
+    await work(deps, never);
+    expect(deps.db.task(7)?.state).toBe("done");
+    expect(repo.remoteHead("shadow/7")).toBe(git("rev-parse", "HEAD"));
+    expect(existsSync(join(tree, "src/v1.ts"))).toBe(false);
   });
 
   it("gives agents the broker's agent token and no other", async () => {

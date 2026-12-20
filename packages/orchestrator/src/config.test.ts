@@ -17,6 +17,7 @@ describe("factory.json", () => {
     expect(minBlockerConfidence).toBe(0.8);
     expect(settings).toMatchObject({
       autonomy: "review",
+      effort: "medium",
       minutes: 120,
       budgetUsd: 25,
     });

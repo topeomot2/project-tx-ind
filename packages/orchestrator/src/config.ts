@@ -40,6 +40,8 @@ const SettingsSchema = z.strictObject({
       reviewer: model.default("claude-opus-5-5"),
     })
     .prefault({}),
+  /** How hard every agent thinks. Unset, it would differ per model. */
+  effort: z.enum(["low", "medium", "high", "xhigh", "max"]).default("medium"),
   /** Per attempt; a `time:` or `budget:` label replaces the first two. */
   minutes: z.number().int().positive().default(120),
   budgetUsd: z.number().positive().default(25),

@@ -17,6 +17,8 @@ export const GateResultSchema = z.object({
       signature: z.string(),
     }),
   ),
+  /** The mutation scores, as `mutation:floor` prints them. */
+  mutation: z.string().optional(),
 });
 export type GateResult = z.infer<typeof GateResultSchema>;
 export type GateFailure = GateResult["failures"][number];
@@ -77,8 +79,7 @@ export async function workGates(
     const result = await tools.heavy([script]);
     if (result.code !== 0) failures.push(failure(script, result.output));
   }
-  if (failures.length === 0) failures.push(...(await mutation(tools)));
-  return { failures };
+  return failures.length === 0 ? mutation(tools) : { failures };
 }
 
 async function committed(worktree: Worktree): Promise<GateFailure[]> {
@@ -137,9 +138,11 @@ const TargetsSchema = z.array(
 );
 
 /** The mutation floor on the files this branch changed, as CI checks it. */
-async function mutation({ pnpm, heavy }: GateTools): Promise<GateFailure[]> {
+async function mutation({ pnpm, heavy }: GateTools): Promise<GateResult> {
   const listed = await pnpm(["--silent", "mutation:targets"]);
-  if (listed.code !== 0) return [failure("mutation:targets", listed.output)];
+  if (listed.code !== 0) {
+    return { failures: [failure("mutation:targets", listed.output)] };
+  }
   const targets = TargetsSchema.parse(JSON.parse(listed.stdout));
   const scored: string[] = [];
   for (const { path, files } of targets) {
@@ -150,12 +153,15 @@ async function mutation({ pnpm, heavy }: GateTools): Promise<GateFailure[]> {
     if (result.code === 0) scored.push(path);
     // Only integration or E2E tests reach these files: nothing to score.
     else if (!result.output.includes("No tests were executed")) {
-      return [failure(`stryker ${path}`, result.output)];
+      return { failures: [failure(`stryker ${path}`, result.output)] };
     }
   }
-  if (scored.length === 0) return [];
+  if (scored.length === 0) return { failures: [] };
   const floor = await pnpm(["mutation:floor", ...scored]);
-  return floor.code === 0 ? [] : [failure("mutation:floor", floor.output)];
+  return {
+    failures: floor.code === 0 ? [] : [failure("mutation:floor", floor.output)],
+    mutation: floor.stdout,
+  };
 }
 
 export function failure(check: string, output: string): GateFailure {

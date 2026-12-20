@@ -48,7 +48,7 @@ async function main(): Promise<void> {
 
   switch (command) {
     case "poll":
-      await poll({ db, broker, settings, log });
+      await poll({ mode: env.mode, db, broker, settings, log });
       return;
     case "status":
       for (const task of db.tasks()) {
