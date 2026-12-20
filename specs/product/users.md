@@ -178,7 +178,7 @@ Expired tokens are rejected too; that is checked in
 - **When** a caller sends `PUT /users/me/name` with a valid body and no `Authorization` header, with a value that is not a JWT, or with a JWT the api did not sign
 - **Then** it gets status `401` and an `ApiError` with `code: "unauthenticated"`
 
-### USER-19: A name or About Me with a null character is refused [draft]
+### USER-19: A name or About Me with a null character is refused
 
 - **Given** the api is running and Ada is logged in with token `T`
 - **When** a caller registers a fresh email with the name `A<NUL>da`; registers it with the name `Ada` and the `aboutMe` `x<NUL>y`; and sends `PUT /users/me/name` with token `T` and the name `Ada<NUL>`

@@ -197,7 +197,7 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - **Input:** `{ name: "  Ada King  " }`; `{ name: "" }`; `{ name: "   " }`; a name of 100 `"a"`s; of 101 `"a"`s; `{}`; `{ name: "Eve" }` plus `email: "eve@example.com"`
 - **Expected:** valid with name `"Ada King"`; invalid; invalid; valid; invalid; invalid; invalid
 
-### UCON-20: Name and About Me refuse a null character and no other control character [draft]
+### UCON-20: Name and About Me refuse a null character and no other control character
 
 `<NUL>` stands for U+0000 and `<SOH>` for U+0001.
 
@@ -216,7 +216,7 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 For every string, `PasswordSchema` accepts it exactly when it has 15 to
 128 code points.
 
-### UCON-18: Length and the null character alone decide whether an About Me is valid [draft]
+### UCON-18: Length and the null character alone decide whether an About Me is valid
 
 For every string, `AboutMeTextSchema` accepts it exactly when its trimmed
 form has at most 1000 code points and holds no U+0000.

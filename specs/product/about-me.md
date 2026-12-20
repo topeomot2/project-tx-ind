@@ -153,7 +153,7 @@ The tracer bullet.
   their current About Me, and after "Save" they are back on `/about-me`
   (ABOUT-9)
 
-### ABOUT-15: Changing the About Me refuses a null character [draft]
+### ABOUT-15: Changing the About Me refuses a null character
 
 - **Given** Ada is logged in with token `T` and her About Me is
   `I like engines.`
