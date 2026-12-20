@@ -363,4 +363,80 @@ describe("Postgres account store", () => {
     expect(foundSecond).toEqual(second);
     expect(aboutMe).toBe("Sixteen");
   });
+
+  async function newUser(name: string, email: string): Promise<string> {
+    const inserted = await store.insertUser({ name, email, passwordHash: "h" });
+    return inserted === "email_taken" ? "" : inserted.id;
+  }
+
+  it("STORE-17: a verification is stored only while the user has room", async () => {
+    const a = await newUser("Store Seventeen A", "store17a@example.com");
+    const b = await newUser("Store Seventeen B", "store17b@example.com");
+    const hour = 60 * 60 * 1000;
+    const at12 = new Date(Date.now() + 24 * hour);
+    const at11 = new Date(at12.getTime() - hour);
+    await store.insertVerification({
+      userId: a,
+      tokenHash: "17-one",
+      expiresAt: at12,
+    });
+    await store.insertVerification({
+      userId: a,
+      tokenHash: "17-two",
+      expiresAt: at11,
+    });
+    await store.insertVerification({
+      userId: b,
+      tokenHash: "17-b-one",
+      expiresAt: at12,
+    });
+
+    const full = await store.insertVerificationWithin({
+      userId: a,
+      tokenHash: "17-three",
+      expiresAt: at12,
+      max: 1,
+      expiresAfter: at11,
+    });
+    const three = await store.takeVerification("17-three");
+    const room = await store.insertVerificationWithin({
+      userId: a,
+      tokenHash: "17-four",
+      expiresAt: at12,
+      max: 2,
+      expiresAfter: at11,
+    });
+    const four = await store.takeVerification("17-four");
+
+    expect(full).toBe(false);
+    expect(three).toBeUndefined();
+    expect(room).toBe(true);
+    expect(four?.userId).toBe(a);
+  });
+
+  it("STORE-18: calls at the same time cannot pass the limit together", async () => {
+    const user = await newUser("Store Eighteen", "store18@example.com");
+    const hashes = Array.from({ length: 10 }, (_, i) => `18-${String(i)}`);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const results = await Promise.all(
+      hashes.map((tokenHash) =>
+        store.insertVerificationWithin({
+          userId: user,
+          tokenHash,
+          expiresAt,
+          max: 4,
+          expiresAfter: new Date(),
+        }),
+      ),
+    );
+    const taken = await Promise.all(
+      hashes.map((hash) => store.takeVerification(hash)),
+    );
+
+    expect(results.filter(Boolean)).toHaveLength(4);
+    expect(taken.map((t) => t?.userId)).toEqual(
+      results.map((ok) => (ok ? user : undefined)),
+    );
+  });
 });

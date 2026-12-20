@@ -82,8 +82,22 @@ export function fakeAccountStore({
       });
       return Promise.resolve();
     },
-    insertVerificationWithin() {
-      throw new Error("NotImplemented");
+    insertVerificationWithin(verification) {
+      // Safeguard: no await between counting and storing, as in Postgres.
+      received.push(verification);
+      const counting = [...verifications.values()].filter(
+        (v) =>
+          v.userId === verification.userId &&
+          v.expiresAt.getTime() > verification.expiresAfter.getTime(),
+      );
+      if (counting.length >= verification.max) {
+        return Promise.resolve(false);
+      }
+      verifications.set(verification.tokenHash, {
+        userId: verification.userId,
+        expiresAt: verification.expiresAt,
+      });
+      return Promise.resolve(true);
     },
     takeVerification(tokenHash) {
       received.push(tokenHash);

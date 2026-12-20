@@ -4,6 +4,8 @@ import type { AccountStore, Result } from "./accounts.ts";
 import type { Mailer } from "./mailer.ts";
 
 const linkMilliseconds = 24 * 60 * 60 * 1000;
+const windowMilliseconds = 60 * 60 * 1000;
+const maxLinksPerHour = 5;
 
 /** Sends and checks verification links. See specs/modules/verification.md. */
 export interface Verification {
@@ -31,19 +33,30 @@ export function createVerification({
   now,
   webUrl,
 }: VerificationDeps): Verification {
-  async function sendLink(user: { id: string; email: string }) {
+  /** Makes a token and mails its link, if `store` kept the hash. */
+  async function mailLink(
+    user: { email: string },
+    store: (tokenHash: string, expiresAt: Date) => Promise<boolean>,
+  ) {
     // Safeguard: 32 random bytes, base64url.
     const token = randomBytes(32).toString("base64url");
-    await store.insertVerification({
-      userId: user.id,
-      tokenHash: hashOf(token),
-      expiresAt: new Date(now().getTime() + linkMilliseconds),
-    });
+    const expiresAt = new Date(now().getTime() + linkMilliseconds);
+    if (!(await store(hashOf(token), expiresAt))) {
+      return;
+    }
     const link = `${webUrl}/verify-email?token=${token}`;
     await mailer.send({
       to: user.email,
       subject: "Verify your email",
       text: `Open this link to verify your email:\n\n${link}\n\nIt works once, for 24 hours.\n`,
+    });
+  }
+
+  // Safeguard: no limit here, so registering always sends its link.
+  function sendLink(user: { id: string; email: string }) {
+    return mailLink(user, async (tokenHash, expiresAt) => {
+      await store.insertVerification({ userId: user.id, tokenHash, expiresAt });
+      return true;
     });
   }
 
@@ -63,7 +76,18 @@ export function createVerification({
     async resend(email) {
       const user = await store.findUserByEmail(email.toLowerCase());
       if (user !== undefined && !user.emailVerified) {
-        await sendLink(user);
+        // Safeguard: counting and storing are one atomic store call.
+        await mailLink(user, (tokenHash, expiresAt) =>
+          store.insertVerificationWithin({
+            userId: user.id,
+            tokenHash,
+            expiresAt,
+            max: maxLinksPerHour,
+            expiresAfter: new Date(
+              now().getTime() + linkMilliseconds - windowMilliseconds,
+            ),
+          }),
+        );
       }
     },
   };

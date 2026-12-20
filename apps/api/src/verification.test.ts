@@ -116,4 +116,57 @@ describe("email verification", () => {
     expect(token).not.toBe("");
     expect(JSON.stringify(store.received)).not.toContain(token);
   });
+
+  it("EVER-8: resend sends at most 5 links within an hour", async () => {
+    const { verification, mailer, ada } = await setup();
+
+    await verification.sendLink(ada);
+    for (let i = 0; i < 6; i++) {
+      await expect(
+        verification.resend("ada@example.com"),
+      ).resolves.toBeUndefined();
+    }
+
+    expect(mailer.sent).toHaveLength(5);
+    for (const email of mailer.sent) {
+      const [token = ""] = tokensIn(email.text);
+      expect(await verification.verify(token)).toEqual({
+        ok: true,
+        value: null,
+      });
+    }
+  });
+
+  it("EVER-9: a link stops counting after an hour", async () => {
+    const { verification, mailer, clock, ada } = await setup();
+    for (let i = 0; i < 5; i++) {
+      await verification.sendLink(ada);
+    }
+
+    clock.now = new Date("2026-11-27T12:59:59.000Z");
+    await verification.resend("ada@example.com");
+    const before = mailer.sent.length;
+    clock.now = new Date("2026-11-27T13:00:00.000Z");
+    await verification.resend("ada@example.com");
+
+    expect(before).toBe(5);
+    expect(mailer.sent).toHaveLength(6);
+  });
+
+  it("EVER-10: one user's links do not count for another", async () => {
+    const { verification, mailer, store, ada } = await setup();
+    await store.insertUser({
+      name: "Grace Hopper",
+      email: "grace@example.com",
+      passwordHash: "hash",
+    });
+    for (let i = 0; i < 5; i++) {
+      await verification.sendLink(ada);
+    }
+
+    await verification.resend("grace@example.com");
+
+    expect(mailer.sent).toHaveLength(6);
+    expect(mailer.sent[5]?.to).toBe("grace@example.com");
+  });
 });

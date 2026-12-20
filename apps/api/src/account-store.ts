@@ -113,8 +113,34 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
         values (${tokenHash}, ${userId}, ${expiresAt})
       `;
     },
-    insertVerificationWithin() {
-      throw new Error("NotImplemented");
+    async insertVerificationWithin({
+      userId,
+      tokenHash,
+      expiresAt,
+      max,
+      expiresAfter,
+    }) {
+      // Safeguard: the row lock makes counting and inserting one step per user.
+      const stored = await sql.begin(async (tx) => {
+        await tx`select id from users where id = ${userId} for update`;
+        await tx`
+          delete from email_verifications
+          where user_id = ${userId} and expires_at < now()
+        `;
+        const [row] = await tx<{ count: number }[]>`
+          select count(*)::int as count from email_verifications
+          where user_id = ${userId} and expires_at > ${expiresAfter}
+        `;
+        if ((row?.count ?? 0) >= max) {
+          return false;
+        }
+        await tx`
+          insert into email_verifications (token_hash, user_id, expires_at)
+          values (${tokenHash}, ${userId}, ${expiresAt})
+        `;
+        return true;
+      });
+      return stored;
     },
     async takeVerification(tokenHash) {
       const [row] = await sql<{ user_id: string; expires_at: Date }[]>`
