@@ -65,6 +65,19 @@ export interface AccountStore {
     tokenHash: string;
     expiresAt: Date;
   }): Promise<void>;
+  /**
+   * Stores one link, as insertVerification does, only if the user has fewer
+   * than `max` stored links whose expiresAt is later than `expiresAfter`;
+   * returns whether it stored it. Counting and storing are one step, so
+   * calls at the same time cannot both take the last place.
+   */
+  insertVerificationWithin(verification: {
+    userId: string;
+    tokenHash: string;
+    expiresAt: Date;
+    max: number;
+    expiresAfter: Date;
+  }): Promise<boolean>;
   /** Deletes a stored link and returns it, or undefined if there is none. */
   takeVerification(
     tokenHash: string,

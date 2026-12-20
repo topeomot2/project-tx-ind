@@ -147,3 +147,43 @@ test("VERIFY-6: asking for a link does not say whether an account exists", async
   expect(await emailsTo(request, nobody)).toHaveLength(0);
   expect(await emailsTo(request, verifiedEmail)).toHaveLength(1);
 });
+
+test("VERIFY-7: an account gets at most 5 links an hour", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  const other = freshEmail();
+  await register(request, email);
+  await register(request, other);
+  await waitForEmails(request, email);
+  await waitForEmails(request, other);
+  const cases = [
+    email.toUpperCase(),
+    email,
+    email.toUpperCase(),
+    email,
+    email.toUpperCase(),
+    email,
+  ];
+
+  const responses = [];
+  for (const asked of cases) {
+    responses.push(await resend(request, asked));
+  }
+  const fifth = await newestToken(request, email, 5);
+  const forOther = await resend(request, other);
+  await waitForEmails(request, other, 2);
+  await settle(request);
+  const verified = await verify(request, fifth);
+
+  for (const response of [...responses, forOther]) {
+    expect(response.status()).toBe(202);
+    expect(await response.body()).toHaveLength(0);
+  }
+  const emails = await emailsTo(request, email);
+  expect(emails).toHaveLength(5);
+  const lastLink = emails[4] === undefined ? [] : linksIn(emails[4]);
+  expect(lastLink[0]?.searchParams.get("token")).toBe(fifth);
+  expect(verified.status()).toBe(204);
+  expect(await emailsTo(request, other)).toHaveLength(2);
+});

@@ -82,6 +82,20 @@ export function fakeAccountStore({
       });
       return Promise.resolve();
     },
+    insertVerificationWithin(verification) {
+      received.push(verification);
+      const { userId, tokenHash, expiresAt, max, expiresAfter } = verification;
+      const counted = [...verifications.values()].filter(
+        (stored) =>
+          stored.userId === userId &&
+          stored.expiresAt.getTime() > expiresAfter.getTime(),
+      ).length;
+      if (counted >= max) {
+        return Promise.resolve(false);
+      }
+      verifications.set(tokenHash, { userId, expiresAt });
+      return Promise.resolve(true);
+    },
     takeVerification(tokenHash) {
       received.push(tokenHash);
       const found = verifications.get(tokenHash);

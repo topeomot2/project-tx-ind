@@ -1,6 +1,7 @@
 ---
 id: EVER
 status: approved
+issue: 87
 contracts: [User]
 ---
 
@@ -31,18 +32,26 @@ call it. Logging in refuses unverified users in `accounts.ts` (ACC-16).
 | ---------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | `sendLink(user)` | Makes a token, stores its hash with `expiresAt` 24 hours after `now()`, emails the link to `user.email` | `void`                          |
 | `verify(token)`  | Takes the stored token (so it works once); if it has not expired, marks the user verified               | `Result<null, "invalid_token">` |
-| `resend(email)`  | If an unverified user has that email (in any case), does `sendLink`; otherwise nothing                  | `void`                          |
+| `resend(email)`  | If an unverified user has that email (in any case), does `sendLink` within the limit; otherwise nothing | `void`                          |
+
+`resend(email)` sends a link only if fewer than 5 links were sent to that
+user in the hour before `now()`; otherwise it does nothing. `sendLink`
+itself has no limit and its links count. A link was sent 24 hours before
+its `expiresAt`, so the stored links are enough to count them. `resend`
+stores through `insertVerificationWithin` (below), so calls at the same
+time cannot pass the limit together.
 
 The email: to `user.email`, subject `"Verify your email"`, a plain-text
 body holding the link `<webUrl>/verify-email?token=<token>` once.
 
 `AccountStore` gains (see `accounts.md`):
 
-| Method                                                 | Does                                                        |
-| ------------------------------------------------------ | ----------------------------------------------------------- |
-| `insertVerification({ userId, tokenHash, expiresAt })` | Stores one link                                             |
-| `takeVerification(tokenHash)`                          | Deletes and returns `{ userId, expiresAt }`, or `undefined` |
-| `markEmailVerified(userId)`                            | Sets `emailVerified: true`                                  |
+| Method                                                                          | Does                                                                                                           |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `insertVerification({ userId, tokenHash, expiresAt })`                          | Stores one link                                                                                                |
+| `takeVerification(tokenHash)`                                                   | Deletes and returns `{ userId, expiresAt }`, or `undefined`                                                    |
+| `insertVerificationWithin({ userId, tokenHash, expiresAt, max, expiresAfter })` | Stores one link only while the user has fewer than `max` links expiring after `expiresAfter`; `true` if stored |
+| `markEmailVerified(userId)`                                                     | Sets `emailVerified: true`                                                                                     |
 
 `Mailer` (`mailer.md`): `send({ to, subject, text })`.
 
@@ -98,6 +107,21 @@ email, and a fixed clock.
 - **Input:** `sendLink`, then `verify` with the emailed token, recording
   every value the store receives
 - **Expected:** no recorded value contains the token
+
+### EVER-8: Resend sends at most 5 links within an hour
+
+- **Input:** an unverified Ada; `sendLink(ada)` and then `resend("ada@example.com")` 6 times, all at `2026-11-27T12:00:00.000Z`
+- **Expected:** 5 emails in all; every `resend` resolves without an error; the tokens of all 5 emails are stored
+
+### EVER-9: A link stops counting after an hour
+
+- **Input:** 5 links sent to an unverified Ada at `2026-11-27T12:00:00.000Z`; `resend` at `2026-11-27T12:59:59.000Z`, then at `2026-11-27T13:00:00.000Z`
+- **Expected:** no email; one email
+
+### EVER-10: One user's links do not count for another
+
+- **Input:** 5 links sent to an unverified Ada; `resend` for an unverified Grace at the same `now()`
+- **Expected:** one email to Grace
 
 ## Invariants
 
