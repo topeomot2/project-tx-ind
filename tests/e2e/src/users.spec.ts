@@ -430,7 +430,7 @@ test("USER-16: the new name must follow the name rules", async ({
     expect(response.status()).toBe(400);
     expect(await errorCode(response)).toBe("validation_failed");
   }
-  const unchanged = await (await me(request, token)).json();
+  const unchanged = UserSchema.parse(await (await me(request, token)).json());
   const ok = await putName(request, token, { name: "a".repeat(100) });
 
   expect(unchanged).toMatchObject({ name: "Ada Lovelace" });

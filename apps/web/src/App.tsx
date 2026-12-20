@@ -6,6 +6,7 @@ import { AboutMePage } from "./pages/AboutMePage.tsx";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage.tsx";
 import { LogInPage } from "./pages/LogInPage.tsx";
 import { NotFoundPage } from "./pages/NotFoundPage.tsx";
+import { ChangeNamePage } from "./pages/ChangeNamePage.tsx";
 import { PersonalDetailsPage } from "./pages/PersonalDetailsPage.tsx";
 import { RegisterPage } from "./pages/RegisterPage.tsx";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage.tsx";
@@ -33,6 +34,7 @@ const pageNames: Readonly<Record<string, string>> = {
   "/": "Home",
   "/about-me": "About me",
   "/personal-details": "Edit personal details",
+  "/change-name": "Change name",
   "/change-password": "Change password",
 };
 
@@ -59,6 +61,8 @@ export function App({ client, session, themeChoice, onThemeChoice }: AppProps) {
           <AboutMePage client={client} session={session} />
         ) : path === "/personal-details" ? (
           <PersonalDetailsPage client={client} session={session} />
+        ) : path === "/change-name" ? (
+          <ChangeNamePage client={client} session={session} />
         ) : path === "/change-password" ? (
           <ChangePasswordPage client={client} session={session} />
         ) : path === "/" ? (
