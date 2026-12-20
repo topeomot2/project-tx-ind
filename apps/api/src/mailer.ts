@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { createTransport } from "nodemailer";
 
 /** One plain-text email. */
@@ -84,13 +85,27 @@ export function createSmtpMailer({
   const transport = createTransport(url);
   return {
     async send({ to, subject, text }) {
+      // The body is read only once the server has said it will take the
+      // message (after DATA). A failure before that, however it shows,
+      // means nothing was handed over, such as a server that hangs up
+      // before its greeting.
+      const progress = { handedOver: false };
+      const stream = new Readable({
+        read() {
+          progress.handedOver = true;
+          this.push(text);
+          this.push(null);
+        },
+      });
       try {
-        await transport.sendMail({ from, to, subject, text });
+        await transport.sendMail({ from, to, subject, text: stream });
       } catch (error) {
         // Only a failure known to come before the message, or the server's
         // own refusal, means it was not sent. If the connection drops after
         // the message, the email may still have been delivered.
-        throw isNotSent(error) ? new MailRejected(error) : error;
+        throw !progress.handedOver || isNotSent(error)
+          ? new MailRejected(error)
+          : error;
       }
     },
     close() {
