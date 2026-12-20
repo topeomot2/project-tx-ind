@@ -20,6 +20,31 @@ export function ChangeNamePage({
   client: ApiClient;
   session: SessionStore;
 }) {
+  // Bumped when another session replaces the one the form was loaded
+  // under, so the page loads again, from the start, under the new one.
+  const [loads, setLoads] = useState(0);
+  const reload = useCallback(() => {
+    setLoads((count) => count + 1);
+  }, []);
+  return (
+    <ChangeName
+      key={loads}
+      client={client}
+      session={session}
+      onReplaced={reload}
+    />
+  );
+}
+
+function ChangeName({
+  client,
+  session,
+  onReplaced,
+}: {
+  client: ApiClient;
+  session: SessionStore;
+  onReplaced: () => void;
+}) {
   const load = useCallback((token: string) => client.me(token), [client]);
   const loaded = useSignedInData(session, load);
 
@@ -37,6 +62,7 @@ export function ChangeNamePage({
         session={session}
         token={loaded.token}
         initial={loaded.value.name}
+        onReplaced={onReplaced}
       />
     </section>
   );
@@ -47,11 +73,14 @@ function NameForm({
   session,
   token,
   initial,
+  onReplaced,
 }: {
   client: ApiClient;
   session: SessionStore;
   token: string;
   initial: string;
+  /** Called when another session has replaced the form's one. */
+  onReplaced: () => void;
 }) {
   const [name, setName] = useState(initial);
   const [error, setError] = useState<string | undefined>();
@@ -80,8 +109,17 @@ function NameForm({
     };
     // A session that expired or was cleared while the form was open sends
     // the visitor to log in, not a request the api would refuse.
-    if (session.token() === undefined) {
+    const current = session.token();
+    if (current === undefined) {
       toLogIn();
+      return;
+    }
+    // Another session (a log in from another tab, say) replaced the one
+    // this form was loaded under, so the form's token is no longer valid.
+    // Load the page again under the new session, so the visitor sees the
+    // current name before saving.
+    if (current !== token) {
+      onReplaced();
       return;
     }
     setBusy(true);
@@ -99,6 +137,9 @@ function NameForm({
     try {
       const result = await client.updateName(token, { name });
       if (stale()) {
+        if (mounted.current) {
+          onReplaced();
+        }
         return;
       }
       if (result.ok) {
@@ -111,6 +152,8 @@ function NameForm({
     } catch {
       if (!stale()) {
         setAlert(somethingWentWrong);
+      } else if (mounted.current) {
+        onReplaced();
       }
     } finally {
       if (mounted.current) {
