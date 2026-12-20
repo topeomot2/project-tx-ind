@@ -332,5 +332,35 @@ describe("Postgres account store", () => {
     await admin.end({ timeout: 5 });
   }
 
-  it.todo("STORE-16: setName replaces the name and nothing else");
+  it("STORE-16: setName replaces the name and nothing else", async () => {
+    const first = await store.insertUser({
+      name: "Store Sixteen",
+      email: "store16@example.com",
+      passwordHash: "h1",
+      aboutMe: "Sixteen",
+    });
+    const second = await store.insertUser({
+      name: "Store Sixteen B",
+      email: "store16b@example.com",
+      passwordHash: "h2",
+    });
+    const idFirst = first === "email_taken" ? "" : first.id;
+    const idSecond = second === "email_taken" ? "" : second.id;
+
+    await store.setName(idFirst, "New Name");
+    const foundFirst = await store.findUserById(idFirst);
+    const foundSecond = await store.findUserById(idSecond);
+    const aboutMe = await store.findAboutMe(idFirst);
+
+    expect(foundFirst).toEqual({
+      id: idFirst,
+      name: "New Name",
+      email: "store16@example.com",
+      passwordHash: "h1",
+      tokenVersion: 0,
+      emailVerified: false,
+    });
+    expect(foundSecond).toEqual(second);
+    expect(aboutMe).toBe("Sixteen");
+  });
 });

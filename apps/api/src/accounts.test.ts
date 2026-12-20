@@ -405,7 +405,64 @@ describe("accounts and About Me", () => {
 });
 
 describe("accounts and the name", () => {
-  it.todo("ACC-22: update name replaces the name and keeps the session");
-  it.todo("ACC-23: update name changes only that user's name");
-  it.todo("ACC-24: update name needs a valid token");
+  it("ACC-22: update name replaces the name and keeps the session", async () => {
+    const { accounts } = setup();
+    const adaWithAboutMe = { ...ada, aboutMe: "I write notes." };
+    const token = await registerAndLogIn(accounts, adaWithAboutMe);
+    const before = UserSchema.parse(await accounts.authenticate(token));
+
+    const updated = await accounts.updateName(token, { name: "Ada King" });
+    const user = await accounts.authenticate(token);
+    const aboutMe = await accounts.aboutMe(token);
+    const logIn = await accounts.logIn(ada);
+
+    const expected = {
+      id: before.id,
+      name: "Ada King",
+      email: "ada@example.com",
+    };
+    expect(updated).toEqual({ ok: true, value: expected });
+    expect(user).toEqual(expected);
+    expect(aboutMe).toEqual({
+      ok: true,
+      value: { name: "Ada King", aboutMe: "I write notes." },
+    });
+    expect(SessionSchema.safeParse(logIn.ok && logIn.value).success).toBe(true);
+  });
+
+  it("ACC-23: update name changes only that user's name", async () => {
+    const { accounts } = setup();
+    const userB = {
+      name: "Grace Hopper",
+      email: "grace@example.com",
+      password: "another long password",
+    };
+    const tokenA = await registerAndLogIn(accounts);
+    const tokenB = await registerAndLogIn(accounts, userB);
+
+    await accounts.updateName(tokenA, { name: "New A" });
+    const result = await accounts.authenticate(tokenB);
+
+    expect(result).toMatchObject({
+      name: "Grace Hopper",
+      email: "grace@example.com",
+    });
+  });
+
+  it("ACC-24: update name needs a valid token", async () => {
+    const { accounts, store, clock } = setup("2026-11-27T12:00:00.000Z");
+    const token = await registerAndLogIn(accounts);
+    clock.now = new Date("2026-11-28T12:00:00.000Z");
+
+    const results = [
+      await accounts.updateName("not-a-jwt", { name: "After" }),
+      await accounts.updateName(token, { name: "After" }),
+    ];
+    const stored = await store.findUserByEmail("ada@example.com");
+
+    for (const result of results) {
+      expect(result).toEqual({ ok: false, code: "unauthenticated" });
+    }
+    expect(stored?.name).toBe("Ada Lovelace");
+  });
 });
