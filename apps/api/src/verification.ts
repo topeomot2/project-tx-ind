@@ -1,7 +1,7 @@
 import type { User } from "@repo/contracts";
 import { createHash, randomBytes } from "node:crypto";
 import type { AccountStore, Result } from "./accounts.ts";
-import type { Mailer } from "./mailer.ts";
+import { MailRejected, type Mailer } from "./mailer.ts";
 
 const hourMilliseconds = 60 * 60 * 1000;
 const linkMilliseconds = 24 * hourMilliseconds;
@@ -68,8 +68,12 @@ export function createVerification({
         text: `Open this link to verify your email:\n\n${link}\n\nIt works once, for 24 hours.\n`,
       });
     } catch (error) {
-      // A link whose email was rejected was never sent: it must not count.
-      await store.takeVerification(verification.tokenHash);
+      // A link whose email the server rejected was never sent: it must not
+      // count. Any other failure may have delivered it, so it stays.
+      if (error instanceof MailRejected) {
+        // Pass on the mailer's error, not one from the cleanup.
+        await store.takeVerification(verification.tokenHash).catch(() => {});
+      }
       throw error;
     }
   }
