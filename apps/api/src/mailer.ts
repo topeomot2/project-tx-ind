@@ -1,4 +1,3 @@
-import { Readable } from "node:stream";
 import { createTransport } from "nodemailer";
 
 /** One plain-text email. */
@@ -39,6 +38,23 @@ function isRefused(error: unknown): boolean {
   return typeof responseCode === "number" && responseCode >= 400;
 }
 
+/**
+ * Whether a server reply is 354, which asks for the message. Nodemailer
+ * reports each server reply to the logger when `transactionLog` is on,
+ * with `tnx: "server"`, and that is the only place it shows how far the
+ * session got.
+ */
+function asksForMessage(entry: unknown, message: unknown): boolean {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "tnx" in entry &&
+    entry.tnx === "server" &&
+    typeof message === "string" &&
+    message.startsWith("354")
+  );
+}
+
 /** An SMTP Mailer. See specs/modules/mailer.md. */
 export function createSmtpMailer({
   url,
@@ -47,34 +63,38 @@ export function createSmtpMailer({
   url: string;
   from: string;
 }): Mailer & { close(): Promise<void> } {
-  const transport = createTransport(url);
   return {
     async send({ to, subject, text }) {
-      // The body is read only once the server has said it will take the
-      // message (after DATA). A failure before that, however it shows,
-      // means nothing was handed over, such as a server that hangs up
-      // before its greeting.
-      const progress = { handedOver: false };
-      const stream = new Readable({
-        read() {
-          progress.handedOver = true;
-          this.push(text);
-          this.push(null);
+      // Until the server answers DATA with 354, it has not been given the
+      // message, so a failure before then, however it shows (a hang-up
+      // before the greeting or during MAIL FROM), means it was not sent.
+      // Each send has its own transport, so the replies it watches are
+      // its own.
+      const progress = { askedForMessage: false };
+      const transport = createTransport({
+        url,
+        transactionLog: true,
+        logger: {
+          debug(entry: unknown, message: unknown) {
+            if (asksForMessage(entry, message)) {
+              progress.askedForMessage = true;
+            }
+          },
         },
       });
       try {
-        await transport.sendMail({ from, to, subject, text: stream });
+        await transport.sendMail({ from, to, subject, text });
       } catch (error) {
-        // A failure before the message was handed over, or the server's
-        // own refusal, means it was not sent. If the connection drops after
-        // the message, the email may still have been delivered.
-        throw !progress.handedOver || isRefused(error)
+        // After 354 only the server's own refusal means it was not sent:
+        // if the connection drops then, the email may have been delivered.
+        throw !progress.askedForMessage || isRefused(error)
           ? new MailRejected(error)
           : error;
+      } finally {
+        transport.close();
       }
     },
     close() {
-      transport.close();
       return Promise.resolve();
     },
   };

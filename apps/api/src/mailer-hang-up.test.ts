@@ -182,4 +182,32 @@ describe("smtp mailer when the server hangs up", () => {
     expect(messages[0]).toContain("Body text");
     await mailer.close();
   });
+
+  for (const command of ["MAIL FROM", "RCPT TO", "DATA"]) {
+    it(`at ${command}, before the message, the email was certainly not sent`, async () => {
+      const { server, url } = await startServer((socket) => {
+        socket.write("220 test ESMTP\r\n");
+        socket.on("data", (chunk: Buffer) => {
+          for (const line of chunk.toString("latin1").split("\r\n")) {
+            if (line.toUpperCase().startsWith(command)) {
+              socket.destroy();
+              return;
+            }
+            if (line !== "") {
+              socket.write(
+                line.toUpperCase().startsWith("EHLO")
+                  ? "250 test\r\n"
+                  : "250 ok\r\n",
+              );
+            }
+          }
+        });
+      });
+      running = server;
+      const mailer = createSmtpMailer({ url, from: "no-reply@example.com" });
+
+      await expect(mailer.send(email)).rejects.toBeInstanceOf(MailRejected);
+      await mailer.close();
+    });
+  }
 });
