@@ -61,11 +61,17 @@ export function createVerification({
       await store.insertVerification(verification);
     }
     const link = `${webUrl}/verify-email?token=${token}`;
-    await mailer.send({
-      to: user.email,
-      subject: "Verify your email",
-      text: `Open this link to verify your email:\n\n${link}\n\nIt works once, for 24 hours.\n`,
-    });
+    try {
+      await mailer.send({
+        to: user.email,
+        subject: "Verify your email",
+        text: `Open this link to verify your email:\n\n${link}\n\nIt works once, for 24 hours.\n`,
+      });
+    } catch (error) {
+      // A link whose email was rejected was never sent: it must not count.
+      await store.takeVerification(verification.tokenHash);
+      throw error;
+    }
   }
 
   return {
