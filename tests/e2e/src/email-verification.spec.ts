@@ -147,3 +147,32 @@ test("VERIFY-6: asking for a link does not say whether an account exists", async
   expect(await emailsTo(request, nobody)).toHaveLength(0);
   expect(await emailsTo(request, verifiedEmail)).toHaveLength(1);
 });
+
+test("VERIFY-7: an account gets at most 5 links an hour", async ({
+  request,
+}) => {
+  const first = freshEmail();
+  const second = freshEmail();
+  await register(request, first);
+  await register(request, second);
+  await waitForEmails(request, first);
+
+  const responses = [];
+  for (let i = 0; i < 6; i++) {
+    const asked = i % 2 === 0 ? first.toUpperCase() : first;
+    responses.push(await resend(request, asked));
+  }
+  const forSecond = await resend(request, second);
+  await waitForEmails(request, first, 5);
+  await waitForEmails(request, second, 2);
+  await settle(request);
+
+  for (const response of [...responses, forSecond]) {
+    expect(response.status()).toBe(202);
+    expect(await response.body()).toHaveLength(0);
+  }
+  expect(await emailsTo(request, first)).toHaveLength(5);
+  expect(await emailsTo(request, second)).toHaveLength(2);
+  const newest = await newestToken(request, first, 5);
+  expect((await verify(request, newest)).status()).toBe(204);
+});
