@@ -492,3 +492,33 @@ test("USER-18: changing the name needs a valid session", async ({
     expect(await errorCode(response)).toBe("unauthenticated");
   }
 });
+
+test("USER-19: a name or About Me with a null character is refused", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await register(request, email);
+  const token = await tokenFor(request, email);
+  const fresh = freshEmail();
+  const nul = String.fromCharCode(0);
+
+  const responses = [
+    await request.post("/users", {
+      data: { name: `A${nul}da`, email: fresh, password },
+    }),
+    await request.post("/users", {
+      data: { name: "Ada", email: fresh, password, aboutMe: `x${nul}y` },
+    }),
+    await putName(request, token, { name: `Ada${nul}` }),
+  ];
+
+  for (const response of responses) {
+    expect(response.status()).toBe(400);
+    expect(await errorCode(response)).toBe("validation_failed");
+  }
+  const registered = await request.post("/users", {
+    data: { name: "Ada", email: fresh, password },
+  });
+  expect(registered.status()).toBe(201);
+  expect((await meUser(request, token)).name).toBe("Ada Lovelace");
+});

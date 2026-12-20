@@ -4,6 +4,7 @@ import {
   AboutMeTextSchema,
   ChangePasswordRequestSchema,
   LogInRequestSchema,
+  NameSchema,
   RegisterRequestSchema,
   ResendVerificationRequestSchema,
   SessionSchema,
@@ -287,5 +288,30 @@ describe("UpdateNameRequestSchema", () => {
     },
   ])("UCON-19: $label is valid: $valid", ({ body, valid }) => {
     expect(UpdateNameRequestSchema.safeParse(body).success).toBe(valid);
+  });
+});
+
+/** The null character, U+0000: Postgres cannot store it in a text column. */
+const NUL = String.fromCharCode(0);
+/** U+0001, a control character Postgres can store. */
+const SOH = String.fromCharCode(1);
+
+describe("NameSchema and AboutMeTextSchema with control characters", () => {
+  it.each([
+    { label: "A<NUL>da", text: `A${NUL}da`, valid: false },
+    { label: "<NUL>", text: NUL, valid: false },
+    { label: "Ada<NUL>", text: `Ada${NUL}`, valid: false },
+    { label: "A<SOH>da", text: `A${SOH}da`, valid: true },
+  ])("UCON-20: the name $label is valid: $valid", ({ text, valid }) => {
+    expect(NameSchema.safeParse(text).success).toBe(valid);
+  });
+
+  it.each([
+    { label: "x<NUL>y", text: `x${NUL}y`, valid: false },
+    { label: "<NUL>", text: NUL, valid: false },
+    { label: "x<SOH>y", text: `x${SOH}y`, valid: true },
+    { label: "x\\n\\ty", text: "x\n\ty", valid: true },
+  ])("UCON-20: the About Me $label is valid: $valid", ({ text, valid }) => {
+    expect(AboutMeTextSchema.safeParse(text).success).toBe(valid);
   });
 });
