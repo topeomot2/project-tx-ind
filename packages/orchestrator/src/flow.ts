@@ -75,7 +75,8 @@ export interface Helpers {
     context: StepContext,
   ): Promise<Work>;
   gates(lockedAt: string): Promise<GateResult>;
-  review(plan: JudgedPlan, work: Work): Promise<Review>;
+  /** `previous` is the review of an earlier version, after a fix. */
+  review(plan: JudgedPlan, work: Work, previous?: Review): Promise<Review>;
   /** The findings that must be fixed: sure enough, and blocking. */
   blockers(review: Review): Review["findings"];
   sync(context: StepContext): Promise<Sync>;
@@ -194,6 +195,8 @@ async function build(
   let feedback: Input[] | undefined = [];
   let work: Work | undefined;
   let review: Review | undefined;
+  // The last review that sent the work back, for the next one to check.
+  let rejected: Review | undefined;
   let rejections = 0;
   let conflicts = 0;
   for (let turn = 1; ; turn++) {
@@ -231,11 +234,13 @@ async function build(
 
     if (review === undefined) {
       const done = work;
+      const earlier = rejected;
       review = await f.step(`${key} review`, ReviewSchema, () =>
-        f.review(plan, done),
+        f.review(plan, done, earlier),
       );
       const blockers = f.blockers(review);
       if (blockers.length > 0) {
+        rejected = review;
         const why = JSON.stringify(blockers, null, 2);
         if (blockers.some((finding) => finding.changeRequest)) {
           return { status: "change_request", why };

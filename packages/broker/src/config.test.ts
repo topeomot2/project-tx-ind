@@ -34,6 +34,17 @@ describe("parseEnv", () => {
     expect(env.MAX_TIME_MINUTES).toBe(720);
     expect(env.MAX_BUDGET_USD).toBe(200);
     expect(env.ANTHROPIC_UPSTREAM).toBe("https://api.anthropic.com");
+    expect(env.OPENAI_UPSTREAM).toBe("https://api.openai.com");
+    expect(env.OPENAI_API_KEY).toBeUndefined();
+  });
+
+  it("takes an optional OpenAI key, trimmed, and refuses one with spaces", () => {
+    expect(
+      parseEnv({ ...valid, OPENAI_API_KEY: " sk-x \n" }).OPENAI_API_KEY,
+    ).toBe("sk-x");
+    expect(() => parseEnv({ ...valid, OPENAI_API_KEY: "sk x" })).toThrow(
+      /OPENAI_API_KEY/,
+    );
   });
 
   it("accepts multi-digit ids and longer names", () => {

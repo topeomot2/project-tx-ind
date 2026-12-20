@@ -30,6 +30,8 @@ const app = createApp({
     maxBudgetUsd: env.MAX_BUDGET_USD,
     anthropicUpstream: env.ANTHROPIC_UPSTREAM,
     anthropicApiKey: env.ANTHROPIC_API_KEY,
+    openaiUpstream: env.OPENAI_UPSTREAM,
+    openaiApiKey: env.OPENAI_API_KEY,
     gitUpstream: env.GITHUB_GIT,
     orchestratorToken: env.BROKER_ORCHESTRATOR_TOKEN,
     agentToken: env.BROKER_AGENT_TOKEN,

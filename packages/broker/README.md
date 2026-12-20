@@ -4,16 +4,17 @@ The key-holding broker for Factory v2 (issue #73). Agents on the factory box
 run shell commands and Docker, so no secret may live there. This small HTTP
 service runs **outside** the box and is the only place that holds:
 
-- the `tp-tx-builder` GitHub App private key, and
-- the Anthropic API key.
+- the `tp-tx-builder` GitHub App private key,
+- the Anthropic API key, and
+- the OpenAI API key, for the reviewer.
 
 The box holds only two broker tokens. Neither token can read a key, and each
 one is good only for what the broker allows.
 
-| Caller       | Token                       | May call            |
-| ------------ | --------------------------- | ------------------- |
-| Agents       | `BROKER_AGENT_TOKEN`        | `/anthropic/*` only |
-| Orchestrator | `BROKER_ORCHESTRATOR_TOKEN` | everything below    |
+| Caller       | Token                       | May call                            |
+| ------------ | --------------------------- | ----------------------------------- |
+| Agents       | `BROKER_AGENT_TOKEN`        | `/anthropic/*` and `/openai/*` only |
+| Orchestrator | `BROKER_ORCHESTRATOR_TOKEN` | everything below                    |
 
 ## Endpoints
 
@@ -29,6 +30,15 @@ Set `ANTHROPIC_BASE_URL=https://<broker>/anthropic` and
 caller's auth headers, adds the real `x-api-key`, and streams the reply
 back. Only `POST /v1/messages`, `POST /v1/messages/count_tokens`,
 `GET /v1/models` and `GET /v1/models/<id>` are proxied.
+
+### OpenAI proxy: `/openai/*`
+
+For the reviewer's Codex runs (`packages/orchestrator/src/codex.ts`). Codex
+gets `https://<broker>/openai/v1` as its provider's `base_url`, over HTTP
+(no WebSocket), and the agent token as its key. The broker drops the
+caller's auth headers, adds the real `Authorization`, and streams the reply
+back. Only `POST /v1/responses`, `POST /v1/responses/compact` and
+`GET /v1/models` are proxied. Without `OPENAI_API_KEY` it answers `503`.
 
 ### git: `/git`
 
@@ -111,7 +121,8 @@ different), `OWNERS`, `REQUIRED_CHECKS` (comma-separated).
 
 Optional: `PORT` (8787), `BASE_BRANCH`, `PUSH_PREFIXES`, `PR_PREFIXES`,
 `BOT_LABELS`, `MAX_TIME_MINUTES`, `MAX_BUDGET_USD`, `ANTHROPIC_UPSTREAM`,
-`GITHUB_API`, `GITHUB_GIT`.
+`OPENAI_API_KEY` (the reviewer's model; without it `/openai` is off),
+`OPENAI_UPSTREAM`, `GITHUB_API`, `GITHUB_GIT`.
 
 Installation tokens are requested for the one repository with only
 `contents: write`, `pull_requests: write`, `issues: write`, `checks: read`
@@ -130,7 +141,7 @@ fly apps create tx-factory-broker
 fly secrets set --app tx-factory-broker --stage \
   GITHUB_APP_ID=… GITHUB_INSTALLATION_ID=… \
   GITHUB_APP_PRIVATE_KEY="$(cat tp-tx-builder.private-key.pem)" \
-  ANTHROPIC_API_KEY=… \
+  ANTHROPIC_API_KEY=… OPENAI_API_KEY=… \
   BROKER_ORCHESTRATOR_TOKEN="$(openssl rand -hex 32)" \
   BROKER_AGENT_TOKEN="$(openssl rand -hex 32)"
 fly deploy . --config packages/broker/fly.toml --dockerfile packages/broker/Dockerfile

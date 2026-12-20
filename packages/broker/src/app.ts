@@ -3,6 +3,9 @@
 //
 //   /anthropic/*  Anthropic API proxy (ANTHROPIC_BASE_URL). Agent or
 //                 orchestrator token. The real API key is added here.
+//   /openai/*     OpenAI Responses API proxy, for the reviewer's Codex
+//                 runs. Agent or orchestrator token; the real key is added
+//                 here. Off when the broker has no OpenAI key.
 //   /git/*        git smart-HTTP proxy. Orchestrator token. A push may only
 //                 update <prefix>/<issue> branches of owner-approved issues.
 //   /github/*     narrow GitHub actions. Orchestrator token. Each one checks
@@ -52,6 +55,9 @@ export interface BrokerSettings {
   maxBudgetUsd: number;
   anthropicUpstream: string;
   anthropicApiKey: string;
+  openaiUpstream: string;
+  /** Undefined turns the OpenAI proxy off. */
+  openaiApiKey: string | undefined;
   gitUpstream: string;
   orchestratorToken: string;
   agentToken: string;
@@ -61,7 +67,7 @@ export interface BrokerDeps {
   settings: BrokerSettings;
   github: GitHub;
   facts: RepoFacts;
-  /** For the Anthropic and git upstreams. */
+  /** For the model and git upstreams. */
   fetch: Fetch;
   log: (entry: AuditEntry) => void;
   now: () => Date;
@@ -83,6 +89,31 @@ const ANTHROPIC_HEADERS = [
   "content-type",
   "user-agent",
 ];
+
+/** The OpenAI endpoints Codex needs; nothing else is proxied. */
+const OPENAI_ROUTES: readonly [string, RegExp][] = [
+  ["POST", /^\/v1\/responses$/],
+  ["POST", /^\/v1\/responses\/compact$/],
+  ["GET", /^\/v1\/models$/],
+];
+
+/** Request headers passed on to OpenAI; auth headers never are. */
+const OPENAI_HEADERS = [
+  "accept",
+  "content-type",
+  "openai-beta",
+  "originator",
+  "session-id",
+  "thread-id",
+  "user-agent",
+  "x-client-request-id",
+];
+
+/** Codex's own request headers (x-codex-*), which carry no secret. */
+const CODEX_HEADER = /^x-codex-[a-z-]+$/;
+
+/** The areas that proxy a model API, which agents may call. */
+const MODEL_AREAS = new Set(["anthropic", "openai"]);
 
 /** Response headers that describe the upstream connection, not the body. */
 const HOP_HEADERS = new Set([
@@ -145,6 +176,7 @@ export function createApp(deps: BrokerDeps): Hono {
   const app = new Hono();
   const known = [
     settings.anthropicApiKey,
+    ...(settings.openaiApiKey === undefined ? [] : [settings.openaiApiKey]),
     settings.orchestratorToken,
     settings.agentToken,
   ];
@@ -280,16 +312,17 @@ export function createApp(deps: BrokerDeps): Hono {
       return c.json({ error: "unauthorized" }, 401);
     }
     c.set("actor", actor);
-    if (area !== "anthropic" && actor !== "orchestrator") {
+    const model = MODEL_AREAS.has(area);
+    if (!model && actor !== "orchestrator") {
       record(c, `${c.req.method} ${c.req.path}`, area, "refused", 403, [
         "agents may only call the model",
       ]);
       return c.json({ error: "forbidden" }, 403);
     }
-    if (area === "anthropic" && c.get("event") === undefined) {
+    if (model && c.get("event") === undefined) {
       c.set("event", `req-${randomUUID()}`);
     }
-    if (area !== "anthropic" && c.get("event") === undefined) {
+    if (!model && c.get("event") === undefined) {
       record(c, `${c.req.method} ${c.req.path}`, area, "refused", 400, [
         "missing or malformed x-factory-event header",
       ]);
@@ -299,30 +332,39 @@ export function createApp(deps: BrokerDeps): Hono {
     return undefined;
   });
 
-  // --- Anthropic proxy -------------------------------------------------
+  // --- Model proxies ---------------------------------------------------
 
-  app.all("/anthropic/*", async (c) => {
-    const path = c.req.path.slice("/anthropic".length);
-    const allowed = ANTHROPIC_ROUTES.some(
+  /** One model API: its routes, the headers it may get, and its key. */
+  interface ModelApi {
+    area: "anthropic" | "openai";
+    name: string;
+    routes: readonly [string, RegExp][];
+    passes: (header: string) => boolean;
+    upstream: string;
+    auth: (headers: Headers) => void;
+  }
+
+  async function proxyModel(c: Context, api: ModelApi): Promise<Response> {
+    const path = c.req.path.slice(`/${api.area}`.length);
+    const allowed = api.routes.some(
       ([method, route]) => method === c.req.method && route.test(path),
     );
     if (!allowed) {
-      record(c, "anthropic", `${c.req.method} ${path}`, "refused", 404, [
-        "not a proxied Anthropic endpoint",
+      record(c, api.area, `${c.req.method} ${path}`, "refused", 404, [
+        `not a proxied ${api.name} endpoint`,
       ]);
       return c.json({ error: "not found" }, 404);
     }
     const headers = new Headers();
-    for (const name of ANTHROPIC_HEADERS) {
-      const value = c.req.header(name);
-      if (value !== undefined) headers.set(name, value);
+    for (const [name, value] of Object.entries(c.req.header())) {
+      if (api.passes(name.toLowerCase())) headers.set(name, value);
     }
-    headers.set("x-api-key", settings.anthropicApiKey);
+    api.auth(headers);
     const init: RequestInit = { method: c.req.method, headers };
     if (c.req.method === "POST") {
       const body = await c.req.arrayBuffer();
       if (body.byteLength > MAX_BODY) {
-        record(c, "anthropic", path, "refused", 413, ["body too large"]);
+        record(c, api.area, path, "refused", 413, ["body too large"]);
         return c.json({ error: "body too large" }, 413);
       }
       init.body = body;
@@ -330,24 +372,15 @@ export function createApp(deps: BrokerDeps): Hono {
     const query = new URL(c.req.url).search;
     let upstream: Response;
     try {
-      upstream = await deps.fetch(
-        `${settings.anthropicUpstream}${path}${query}`,
-        init,
-      );
+      upstream = await deps.fetch(`${api.upstream}${path}${query}`, init);
     } catch {
       // The error can quote request headers, so only its kind is logged.
-      record(c, "anthropic", `${c.req.method} ${path}`, "error", 502, [
-        "could not reach Anthropic",
+      record(c, api.area, `${c.req.method} ${path}`, "error", 502, [
+        `could not reach ${api.name}`,
       ]);
-      return c.json({ error: "could not reach Anthropic" }, 502);
+      return c.json({ error: `could not reach ${api.name}` }, 502);
     }
-    record(
-      c,
-      "anthropic",
-      `${c.req.method} ${path}`,
-      "allowed",
-      upstream.status,
-    );
+    record(c, api.area, `${c.req.method} ${path}`, "allowed", upstream.status);
     const out = new Headers();
     upstream.headers.forEach((value, name) => {
       if (!HOP_HEADERS.has(name.toLowerCase())) out.set(name, value);
@@ -355,6 +388,40 @@ export function createApp(deps: BrokerDeps): Hono {
     return new Response(upstream.body, {
       status: upstream.status,
       headers: out,
+    });
+  }
+
+  app.all("/anthropic/*", (c) =>
+    proxyModel(c, {
+      area: "anthropic",
+      name: "Anthropic",
+      routes: ANTHROPIC_ROUTES,
+      passes: (header) => ANTHROPIC_HEADERS.includes(header),
+      upstream: settings.anthropicUpstream,
+      auth: (headers) => {
+        headers.set("x-api-key", settings.anthropicApiKey);
+      },
+    }),
+  );
+
+  app.all("/openai/*", (c) => {
+    const key = settings.openaiApiKey;
+    if (key === undefined) {
+      record(c, "openai", `${c.req.method} ${c.req.path}`, "refused", 503, [
+        "the broker has no OpenAI key",
+      ]);
+      return c.json({ error: "the broker has no OpenAI key" }, 503);
+    }
+    return proxyModel(c, {
+      area: "openai",
+      name: "OpenAI",
+      routes: OPENAI_ROUTES,
+      passes: (header) =>
+        OPENAI_HEADERS.includes(header) || CODEX_HEADER.test(header),
+      upstream: settings.openaiUpstream,
+      auth: (headers) => {
+        headers.set("authorization", `Bearer ${key}`);
+      },
     });
   });
 

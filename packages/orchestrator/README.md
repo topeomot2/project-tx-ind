@@ -24,6 +24,19 @@ page. Read it first.
 | `status`             | Prints each task, its agents and what they cost.                                               |
 | `add <issue> <file>` | Queues a task from a local file (`--budget <usd>`, `--minutes <n>`). For dry runs.             |
 
+## Models
+
+The planners, the judge and the implementer are Claude agents (the Agent
+SDK). The reviewer runs on OpenAI's GPT-6.2 Sol through the Codex CLI
+([`src/codex.ts`](src/codex.ts)), read-only, as v1's agent review does: a
+different model family checks what the Claude agents wrote, so it does not
+share their blind spots. Codex is pinned in this package's dependencies
+(`FACTORY_CODEX` names another), and reaches the model only through the
+broker's `/openai` proxy, with the agents' token as its key.
+
+After a fix, the next review gets the review that sent the work back, and
+checks the whole diff and each of its blockers again.
+
 ## Modes
 
 `FACTORY_MODE` says what a task may do on GitHub:
@@ -79,7 +92,7 @@ that only rises, so a run that lost its lease cannot write over the next one.
   (#71). On a Mac it walks the process tree instead, which is good enough for
   development only.
 - Commands get an allowlisted environment. Agents get the broker's agent
-  token, which can only call the model. Only the orchestrator's own git
+  token, which can only call the models. Only the orchestrator's own git
   commands get the other token, in their environment, never in an argument.
 - Issues, comments, plans, findings and test output reach an agent as data,
   each in a tag with a random name.

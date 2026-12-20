@@ -65,9 +65,15 @@ export const EnvSchema = z.object({
     .string()
     .trim()
     .regex(/^[\x21-\x7e]+$/, "must be printable ASCII with no spaces"),
+  /** Optional: without it the OpenAI proxy (the reviewer's model) is off. */
+  OPENAI_API_KEY: z
+    .string()
+    .trim()
+    .regex(/^[\x21-\x7e]+$/, "must be printable ASCII with no spaces")
+    .optional(),
   /** The orchestrator's token: every endpoint. */
   BROKER_ORCHESTRATOR_TOKEN: token,
-  /** The agents' token: the Anthropic proxy only. */
+  /** The agents' token: the model proxies only. */
   BROKER_AGENT_TOKEN: token,
   /** Who may steer the factory with labels (factory.json "approvers"). */
   OWNERS: list.pipe(z.array(z.string().min(1)).min(1)),
@@ -84,6 +90,7 @@ export const EnvSchema = z.object({
   MAX_TIME_MINUTES: positiveInt.default(12 * 60),
   MAX_BUDGET_USD: positiveInt.default(200),
   ANTHROPIC_UPSTREAM: z.url().default("https://api.anthropic.com"),
+  OPENAI_UPSTREAM: z.url().default("https://api.openai.com"),
   GITHUB_API: z.url().default("https://api.github.com"),
   GITHUB_GIT: z.url().default("https://github.com"),
 });

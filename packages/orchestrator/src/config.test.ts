@@ -21,6 +21,9 @@ describe("factory.json", () => {
       minutes: 120,
       budgetUsd: 25,
     });
+    // The reviewer is another model family than the agents that write.
+    expect(settings.models.reviewer).toBe("gpt-6.2-sol");
+    expect(settings.models.judge).toBe("claude-opus-5-5");
     expect(settings.maxTasks).toBeUndefined();
     expect(settings.maxHeavy).toBeUndefined();
   });
@@ -63,6 +66,7 @@ describe("the environment", () => {
       orchestratorToken: `/creds/orchestrator-token-${"x".repeat(32)}`,
       agentToken: `/creds/agent-token-${"x".repeat(32)}`,
       spriteEnv: undefined,
+      codex: "/repo/packages/orchestrator/node_modules/.bin/codex",
     });
   });
 
@@ -70,6 +74,12 @@ describe("the environment", () => {
     const bad = { ...good, FACTORY_MODE: "live", FACTORY_STATE_DIR: "state" };
     expect(() => parseEnv(bad, read)).toThrow(
       /FACTORY_MODE[\s\S]*FACTORY_STATE_DIR/,
+    );
+  });
+
+  it("takes another Codex program", () => {
+    expect(parseEnv({ ...good, FACTORY_CODEX: "/opt/codex" }, read).codex).toBe(
+      "/opt/codex",
     );
   });
 

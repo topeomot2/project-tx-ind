@@ -32,6 +32,8 @@ function scripted(script: Script) {
     implement: [],
   };
   const gatedAt: string[] = [];
+  /** The earlier review each review was given. */
+  const earlier: (Review | undefined)[] = [];
   const stored = new Map<string, unknown>();
   const next = <T>(from: T[] | undefined, otherwise: T): T => {
     if (from === undefined || from.length === 0) return otherwise;
@@ -83,8 +85,9 @@ function scripted(script: Script) {
       gatedAt.push(lockedAt);
       return Promise.resolve(next(script.gates, green));
     },
-    review: () => {
+    review: (_plan, _work, previous) => {
       calls.push("review");
+      earlier.push(previous);
       return Promise.resolve(next(script.reviews, review()));
     },
     blockers: (given) => given.findings,
@@ -98,7 +101,7 @@ function scripted(script: Script) {
     },
   };
   const count = (name: string) => calls.filter((each) => each === name).length;
-  return { f, calls, inputs, gatedAt, stored, count };
+  return { f, calls, inputs, gatedAt, stored, count, earlier };
 }
 
 const PLANNING = ["plannerA", "plannerB", "judge", "plan gates", "lock"];
@@ -217,6 +220,14 @@ describe("building", () => {
     expect(inputs["implement"]?.[1]?.[0]?.label).toBe(
       "the reviewer's findings",
     );
+  });
+
+  it("gives each review after a fix the review that sent the work back", async () => {
+    const first = review({ findings: [blocker({ body: "first" })] });
+    const second = review({ findings: [blocker({ body: "second" })] });
+    const { f, earlier } = scripted({ reviews: [first, second, review()] });
+    await runFlow(f);
+    expect(earlier).toEqual([undefined, first, second]);
   });
 
   it("goes back to the planners once after three rejections, then blocks", async () => {
