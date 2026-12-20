@@ -402,4 +402,56 @@ describe("accounts and About Me", () => {
       expect(result).toEqual({ ok: false, code: "unauthenticated" });
     }
   });
+  it("ACC-22: update name replaces the name and keeps the session", async () => {
+    const { accounts } = setup();
+    const withAbout = { ...ada, aboutMe: "I write notes." };
+    const token = await registerAndLogIn(accounts, withAbout);
+    const before = await accounts.authenticate(token);
+
+    const result = await accounts.updateName(token, { name: "Ada King" });
+
+    const expected = { id: before?.id, email: ada.email, name: "Ada King" };
+    expect(result).toEqual({ ok: true, value: expected });
+    expect(await accounts.authenticate(token)).toEqual(expected);
+    expect(await accounts.aboutMe(token)).toEqual({
+      ok: true,
+      value: { name: "Ada King", aboutMe: "I write notes." },
+    });
+    const logIn = await accounts.logIn({
+      email: ada.email,
+      password: ada.password,
+    });
+    expect(logIn.ok).toBe(true);
+  });
+  it("ACC-23: update name changes only that user's name", async () => {
+    const { accounts } = setup();
+    const userB = {
+      name: "Grace Hopper",
+      email: "grace@example.com",
+      password: "another long password",
+    };
+    const tokenA = await registerAndLogIn(accounts, ada);
+    const tokenB = await registerAndLogIn(accounts, userB);
+
+    await accounts.updateName(tokenA, { name: "New A" });
+    const user = await accounts.authenticate(tokenB);
+
+    expect(user).toMatchObject({ name: "Grace Hopper", email: userB.email });
+  });
+  it("ACC-24: update name needs a valid token", async () => {
+    const { accounts, store, clock } = setup("2026-11-27T12:00:00.000Z");
+    const token = await registerAndLogIn(accounts);
+    const id = (await accounts.authenticate(token))?.id ?? "";
+    clock.now = new Date("2026-11-28T12:00:00.000Z");
+
+    const results = [
+      await accounts.updateName("not-a-jwt", { name: "After" }),
+      await accounts.updateName(token, { name: "After" }),
+    ];
+
+    for (const result of results) {
+      expect(result).toEqual({ ok: false, code: "unauthenticated" });
+    }
+    expect((await store.findUserById(id))?.name).toBe("Ada Lovelace");
+  });
 });

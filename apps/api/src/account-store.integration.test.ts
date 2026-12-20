@@ -180,6 +180,33 @@ describe("Postgres account store", () => {
     expect(aboutMe).toBe("Ten");
     expect(user).toMatchObject({ passwordHash: "h1", tokenVersion: 0 });
   });
+  it("STORE-16: setName replaces the name and nothing else", async () => {
+    const first = await store.insertUser({
+      name: "Store Sixteen A",
+      email: "store16a@example.com",
+      passwordHash: "h1",
+      aboutMe: "Sixteen",
+    });
+    const second = await store.insertUser({
+      name: "Store Sixteen B",
+      email: "store16b@example.com",
+      passwordHash: "h2",
+    });
+    const firstId = first === "email_taken" ? "" : first.id;
+    const secondId = second === "email_taken" ? "" : second.id;
+    const before = await store.findUserById(firstId);
+    const secondBefore = await store.findUserById(secondId);
+
+    await store.setName(firstId, "New Name");
+    const after = await store.findUserById(firstId);
+    const secondAfter = await store.findUserById(secondId);
+    const aboutMe = await store.findAboutMe(firstId);
+
+    expect(after).toEqual({ ...before, name: "New Name" });
+    expect(after).toMatchObject({ passwordHash: "h1", tokenVersion: 0 });
+    expect(secondAfter).toEqual(secondBefore);
+    expect(aboutMe).toBe("Sixteen");
+  });
   it("STORE-11: an unknown user has no About Me", async () => {
     const found = await store.findAboutMe(randomUUID());
 

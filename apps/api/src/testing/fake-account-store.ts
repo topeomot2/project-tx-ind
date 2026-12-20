@@ -100,8 +100,14 @@ export function fakeAccountStore({
       aboutMes.set(userId, aboutMe);
       return Promise.resolve();
     },
-    setName() {
-      throw new Error("NotImplemented");
+    setName(userId, name) {
+      received.push(userId, name);
+      const user = users.get(userId);
+      if (user === undefined) {
+        return Promise.reject(new Error(`No user ${userId}`));
+      }
+      users.set(userId, { ...user, name });
+      return Promise.resolve();
     },
   };
 }
