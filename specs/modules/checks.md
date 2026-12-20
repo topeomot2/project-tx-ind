@@ -50,7 +50,6 @@ Everything a caller must know to use this module. Tests use only this.
 | `commandProblems`         | function | Commands that skip the hooks or approve for the owner                      |
 | `prProblems`              | function | Whether a pull request has the shape "Branches" asks for                   |
 | `commitProblems`          | function | Whether a commit keeps the red proof's order                               |
-| `needsNoProof`            | function | Whether the new tests are done and none can have a red proof               |
 | `messageProblems`         | function | Whether a commit message names the requirements it turns green             |
 | `doneSteps`               | function | The checks "done means" runs on a branch                                   |
 | `issueApproval`           | function | Whether an approver gave a spec issue the `approved` label                 |
