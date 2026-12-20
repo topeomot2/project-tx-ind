@@ -2,16 +2,17 @@
 // what it is compared with, the red proof, and the check for one changed
 // file. Every hook (git or agent) goes through these, so they agree.
 import { existsSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, matchesGlob, relative, resolve, sep } from "node:path";
 import {
   approvalProblems,
   baseFor,
   editProblems,
   type Paths,
 } from "../../hooks.ts";
-import { parseProof, proofPath } from "../../red.ts";
+import { needsNoProof, parseProof, proofPath } from "../../red.ts";
+import { todoTitles } from "../../todos.ts";
 import { approvalOf } from "../approval.ts";
-import { git, headBranch, readText, root } from "../shared.ts";
+import { git, headBranch, readText, root, testGlobs } from "../shared.ts";
 
 export function manifestPaths(): Paths {
   const manifest: unknown = JSON.parse(readText("factory.json"));
@@ -67,6 +68,34 @@ export function baseRefFor(name: string): string {
 /** Whether this branch's red proof is committed (in HEAD). */
 export function hasProof(): boolean {
   return atRef("HEAD", proofPath(branch)) !== undefined;
+}
+
+/**
+ * Whether the tests are done, as far as a commit's order goes: the red
+ * proof is committed, or every todo is filled and no new test can have a
+ * proof (only integration and E2E tests). Judged by what is in HEAD, so
+ * the tests are committed before the code.
+ */
+export function testsAreDone(): boolean {
+  if (hasProof()) {
+    return true;
+  }
+  const isTest = (file: string) =>
+    testGlobs.some((glob) => matchesGlob(file, glob));
+  const lines = (...args: string[]) =>
+    git(...args)
+      .split("\n")
+      .filter(isTest);
+  const base = git("merge-base", baseRefFor(branch), "HEAD");
+  const inHead = (file: string) => atRef("HEAD", file) ?? "";
+  return needsNoProof({
+    tests: lines("diff", "--name-only", "--diff-filter=AM", base, "HEAD").map(
+      (file) => ({ file, before: atRef(base, file), after: inHead(file) }),
+    ),
+    todosLeft: lines("ls-tree", "-r", "--name-only", "HEAD").flatMap((file) =>
+      todoTitles(inHead(file)),
+    ).length,
+  });
 }
 
 /** The test files the committed red proof covers. */

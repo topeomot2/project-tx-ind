@@ -405,19 +405,20 @@ export function prProblems({
  * Why a commit of these staged files breaks the rules. Nobody commits on
  * `main`. The red proof is committed on its own. Implementation commits
  * only fill-only files (tests and fakes) until its red proof is
- * committed: tests first, then the proof, then code. `hasProof` says the
- * proof is already in `HEAD`.
+ * committed: tests first, then the proof, then code. `testsDone` says the
+ * proof is already in `HEAD`, or the tests there need none (only
+ * integration and E2E tests).
  */
 export function commitProblems({
   branch,
   staged,
   fill,
-  hasProof,
+  testsDone,
 }: {
   branch: string;
   staged: readonly string[];
   fill: readonly string[];
-  hasProof: boolean;
+  testsDone: boolean;
 }): string[] {
   if (branch === "main") {
     return [
@@ -431,7 +432,7 @@ export function commitProblems({
       `commit the red proof (${proofs.join(", ")}) on its own, then the code`,
     ];
   }
-  if (workKind(branch) === "spec" || hasProof || proofs.length > 0) {
+  if (workKind(branch) === "spec" || testsDone || proofs.length > 0) {
     return [];
   }
   const code = others.filter(
@@ -449,23 +450,23 @@ export function commitProblems({
 const NAMES_IDS = /^[A-Z][A-Z0-9]*-\d+(?:, [A-Z][A-Z0-9]*-\d+)*: \S/;
 
 /**
- * Implementation commits after the red proof turn tests green, so each
+ * Implementation commits after the tests are done turn them green, so each
  * message starts with the requirements it turns green:
  * `ACC-3, ACC-4: check the password on log in`. The proof's own commit,
  * merges, reverts and fixups are exempt, as is all spec work.
  */
 export function messageProblems({
   branch,
-  hasProof,
+  testsDone,
   proofOnly,
   message,
 }: {
   branch: string;
-  hasProof: boolean;
+  testsDone: boolean;
   proofOnly: boolean;
   message: string;
 }): string[] {
-  if (workKind(branch) === "spec" || !hasProof || proofOnly) {
+  if (workKind(branch) === "spec" || !testsDone || proofOnly) {
     return [];
   }
   const subject = message.split("\n")[0] ?? "";

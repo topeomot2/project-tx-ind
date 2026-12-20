@@ -167,9 +167,9 @@ describe("hooks", () => {
     ["impl/orders", ["a.ts"], true, 0],
     ["spec/orders", ["a.ts"], false, 0],
   ] as const)(
-    "CHK-33: on %s, committing %j (proof committed: %s) has %i problem(s)",
-    (branch, staged, hasProof, count) => {
-      expect(commitProblems({ branch, staged, fill, hasProof })).toHaveLength(
+    "CHK-33: on %s, committing %j (tests done: %s) has %i problem(s)",
+    (branch, staged, testsDone, count) => {
+      expect(commitProblems({ branch, staged, fill, testsDone })).toHaveLength(
         count,
       );
     },
@@ -184,10 +184,10 @@ describe("hooks", () => {
     ["impl/orders", false, false, "add tests", 0],
     ["spec/orders", true, false, "add spec", 0],
   ] as const)(
-    "CHK-34: on %s (proof %s, proof only %s), %j has %i problem(s)",
-    (branch, hasProof, proofOnly, message, count) => {
+    "CHK-34: on %s (tests done %s, proof only %s), %j has %i problem(s)",
+    (branch, testsDone, proofOnly, message, count) => {
       expect(
-        messageProblems({ branch, hasProof, proofOnly, message }),
+        messageProblems({ branch, testsDone, proofOnly, message }),
       ).toHaveLength(count);
     },
   );
