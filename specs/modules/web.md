@@ -1,7 +1,7 @@
 ---
 id: WAPP
 status: approved
-issue: 46
+issue: 86
 contracts: []
 ---
 
@@ -53,8 +53,8 @@ None: it is an app. `src/main.tsx` mounts it on `index.html`.
   `http://localhost:3000`, the api's default. The api must list the web
   app's origin in `WEB_ORIGINS`.
 - Routes: `/register`, `/verify-email`, `/login`, `/`, `/about-me`,
-  `/personal-details` (`specs/product/about-me.md`) and `/change-password`
-  (`specs/product/web.md`). The static host
+  `/personal-details` (`specs/product/about-me.md`), `/change-password`
+  and `/change-name` (`specs/product/web.md`). The static host
   must answer every route with `index.html` (Vite preview does).
 
 ## Examples

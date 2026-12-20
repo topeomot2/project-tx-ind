@@ -1,7 +1,7 @@
 ---
 id: STORE
 status: approved
-issue: 55
+issue: 86
 contracts: []
 ---
 
@@ -153,6 +153,11 @@ each other.
 - **Input:** users `a` and `b`; `insertVerification` for `a` with token hash `old` (expired an hour ago) and `live` (expires tomorrow), and for `b` with `b-old` (expired an hour ago); then `insertVerification({ userId: a, tokenHash: "new", expiresAt: <tomorrow> })`
 - **Expected:** `takeVerification("old")` is `undefined`; `takeVerification("live")` and `takeVerification("new")` each give `a`'s user id; `takeVerification("b-old")` still gives `b`'s user id
 - **Why:** only the user's own expired links go; a link that has not expired yet, and other users' links, stay.
+
+### STORE-16: setName replaces the name and nothing else
+
+- **Input:** insert two users, the first with `"h1"` and `aboutMe: "Sixteen"`; `setName(<first id>, "New Name")`; find both by id, and `findAboutMe(<first id>)`
+- **Expected:** the first has `name: "New Name"` and the same `email`, `passwordHash: "h1"`, `tokenVersion: 0` and `emailVerified`; the second is unchanged; `"Sixteen"`
 
 ## Safeguards
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { registerErrors } from "./forms.ts";
 import { aboutMeErrors } from "./forms.ts";
 import { changePasswordErrors } from "./forms.ts";
+import { nameErrors } from "./forms.ts";
 
 const valid = {
   name: "Ada Lovelace",
@@ -105,5 +106,19 @@ describe("change password form checks", () => {
       confirmPassword: "The new passwords do not match.",
     });
     expect(emoji).toEqual({});
+  });
+});
+
+describe("change name form checks", () => {
+  it("WFORM-10: the change name form checks the name", () => {
+    const good = nameErrors({ name: "Ada King" });
+    const spaces = nameErrors({ name: "   " });
+    const longest = nameErrors({ name: "a".repeat(100) });
+    const tooLong = nameErrors({ name: "a".repeat(101) });
+
+    expect(good).toEqual({});
+    expect(spaces).toEqual({ name: nameMessage });
+    expect(longest).toEqual({});
+    expect(tooLong).toEqual({ name: nameMessage });
   });
 });

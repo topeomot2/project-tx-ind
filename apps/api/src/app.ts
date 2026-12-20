@@ -4,6 +4,7 @@ import {
   RegisterRequestSchema,
   ResendVerificationRequestSchema,
   UpdateAboutMeRequestSchema,
+  UpdateNameRequestSchema,
   VerifyEmailRequestSchema,
   type AboutMe,
   type ApiError,
@@ -143,6 +144,22 @@ export function createApp({
       return c.json(unauthenticated, 401);
     }
     return c.json(result.value satisfies AboutMe);
+  });
+
+  app.put("/users/me/name", async (c) => {
+    const token = bearerToken(c.req.header("authorization"));
+    if (token === undefined) {
+      return c.json(unauthenticated, 401);
+    }
+    const body = await parseBody(c.req.raw, UpdateNameRequestSchema);
+    if (!body.ok) {
+      return c.json(body.error, 400);
+    }
+    const result = await accounts.updateName(token, body.value);
+    if (!result.ok) {
+      return c.json(unauthenticated, 401);
+    }
+    return c.json(result.value satisfies User);
   });
 
   app.delete("/users/me/sessions", async (c) => {

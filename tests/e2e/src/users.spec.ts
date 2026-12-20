@@ -1,3 +1,4 @@
+import { AboutMeSchema } from "@repo/contracts";
 import {
   ApiErrorSchema,
   SessionSchema,
@@ -355,6 +356,135 @@ test("USER-14: logging out needs a valid session", async ({ request }) => {
   const responses = [
     await logOut(request, undefined),
     await logOut(request, "not-a-jwt"),
+  ];
+
+  for (const response of responses) {
+    expect(response.status()).toBe(401);
+    expect(await errorCode(response)).toBe("unauthenticated");
+  }
+});
+
+// Changing the name (issue #86): "Ada" is a verified Ada Lovelace.
+async function putName(
+  request: APIRequestContext,
+  token: string | undefined,
+  body: object,
+) {
+  return request.put("/users/me/name", {
+    data: body,
+    headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+  });
+}
+
+async function readAboutMe(request: APIRequestContext, token: string) {
+  const response = await request.get("/users/me/about", {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(response.status()).toBe(200);
+  return AboutMeSchema.parse(await response.json());
+}
+
+async function meUser(request: APIRequestContext, token: string) {
+  const response = await me(request, token);
+  expect(response.status()).toBe(200);
+  return UserSchema.parse(await response.json());
+}
+
+test("USER-15: a logged-in user can change their name", async ({ request }) => {
+  const email = freshEmail();
+  await register(request, email);
+  const t1 = await tokenFor(request, email);
+  const t2 = await tokenFor(request, email);
+  const before = await meUser(request, t1);
+  const wrote = await request.put("/users/me/about", {
+    data: { aboutMe: "I write notes." },
+    headers: { authorization: `Bearer ${t1}` },
+  });
+  expect(wrote.status()).toBe(200);
+
+  const response = await putName(request, t1, { name: "  Ada King  " });
+
+  expect(response.status()).toBe(200);
+  const expected = { id: before.id, name: "Ada King", email };
+  expect(UserSchema.parse(await response.json())).toEqual(expected);
+  expect(await meUser(request, t1)).toEqual(expected);
+  expect(await meUser(request, t2)).toEqual(expected);
+  expect(await readAboutMe(request, t1)).toEqual({
+    name: "Ada King",
+    aboutMe: "I write notes.",
+  });
+  expect((await logIn(request, email)).status()).toBe(200);
+});
+
+test("USER-16: the new name must follow the name rules", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await register(request, email);
+  const token = await tokenFor(request, email);
+
+  const responses = [
+    await putName(request, token, { name: "" }),
+    await putName(request, token, { name: "   " }),
+    await putName(request, token, { name: "a".repeat(101) }),
+  ];
+  const unchanged = await meUser(request, token);
+  const longest = await putName(request, token, { name: "a".repeat(100) });
+
+  for (const response of responses) {
+    expect(response.status()).toBe(400);
+    expect(await errorCode(response)).toBe("validation_failed");
+  }
+  expect(unchanged.name).toBe("Ada Lovelace");
+  expect(longest.status()).toBe(200);
+});
+
+test("USER-17: changing the name cannot change anything else", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await register(request, email);
+  const token = await tokenFor(request, email);
+  const aboutBefore = await readAboutMe(request, token);
+
+  const responses = [
+    await putName(request, token, { name: "Eve", email: "eve@example.com" }),
+    await putName(request, token, {
+      name: "Eve",
+      password: "a whole new password",
+    }),
+    await putName(request, token, { name: "Eve", aboutMe: "x" }),
+  ];
+
+  for (const response of responses) {
+    expect(response.status()).toBe(400);
+    expect(await errorCode(response)).toBe("validation_failed");
+  }
+  const user = await meUser(request, token);
+  expect(user).toEqual({ id: user.id, name: "Ada Lovelace", email });
+  expect(await readAboutMe(request, token)).toEqual(aboutBefore);
+  expect((await logIn(request, email)).status()).toBe(200);
+  expect((await logIn(request, email, "a whole new password")).status()).toBe(
+    401,
+  );
+});
+
+test("USER-18: changing the name needs a valid session", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await register(request, email);
+  const token = await tokenFor(request, email);
+  // Change the first signature character, so the signature is wrong.
+  const at = token.lastIndexOf(".") + 1;
+  const forged =
+    token.slice(0, at) + (token[at] === "A" ? "B" : "A") + token.slice(at + 1);
+  const body = { name: "Ada King" };
+
+  const responses = [
+    await putName(request, undefined, body),
+    await putName(request, "not-a-jwt", body),
+    await putName(request, forged, body),
   ];
 
   for (const response of responses) {

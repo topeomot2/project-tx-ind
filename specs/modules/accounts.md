@@ -1,7 +1,7 @@
 ---
 id: ACC
 status: approved
-issue: 15
+issue: 86
 contracts:
   [
     RegisterRequest,
@@ -11,6 +11,7 @@ contracts:
     ChangePasswordRequest,
     AboutMe,
     UpdateAboutMeRequest,
+    UpdateNameRequest,
   ]
 ---
 
@@ -21,7 +22,7 @@ Where it lives: `apps/api/src/accounts.ts`
 ## Purpose
 
 Everything about users and tokens that is not HTTP and not SQL:
-registering, logging in, checking a token and changing a password. The
+registering, logging in, checking a token and changing a password or a name. The
 api's routes call it; it stores users through the `AccountStore` seam,
 hashes passwords with `password.ts` and signs tokens as JWTs. Input is
 already parsed with the contracts; this module does not validate shapes
@@ -33,13 +34,13 @@ Everything a caller must know to use this module. Tests use only this.
 
 ### Exports
 
-| Export           | Kind     | Summary                                                                                             |
-| ---------------- | -------- | --------------------------------------------------------------------------------------------------- |
-| `createAccounts` | function | `createAccounts({ store, now, jwtSecret, passwords })`: an `Accounts`                               |
-| `Accounts`       | type     | `register`, `logIn`, `authenticate`, `changePassword`, `logOut`, `aboutMe`, `updateAboutMe` (below) |
-| `AccountStore`   | type     | What accounts needs from storage (the seam)                                                         |
-| `StoredUser`     | type     | `{ id, name, email, passwordHash, tokenVersion }`                                                   |
-| `Result`         | type     | `{ ok: true, value } \| { ok: false, code }`                                                        |
+| Export           | Kind     | Summary                                                                                                           |
+| ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `createAccounts` | function | `createAccounts({ store, now, jwtSecret, passwords })`: an `Accounts`                                             |
+| `Accounts`       | type     | `register`, `logIn`, `authenticate`, `changePassword`, `logOut`, `aboutMe`, `updateAboutMe`, `updateName` (below) |
+| `AccountStore`   | type     | What accounts needs from storage (the seam)                                                                       |
+| `StoredUser`     | type     | `{ id, name, email, passwordHash, tokenVersion }`                                                                 |
+| `Result`         | type     | `{ ok: true, value } \| { ok: false, code }`                                                                      |
 
 `Accounts` (all async):
 
@@ -52,6 +53,7 @@ Everything a caller must know to use this module. Tests use only this.
 | `logOut(token)`                                | `Result<null, "unauthenticated">`                                |
 | `aboutMe(token)`                               | `Result<AboutMe, "unauthenticated">`                             |
 | `updateAboutMe(token, UpdateAboutMeRequest)`   | `Result<AboutMe, "unauthenticated">`                             |
+| `updateName(token, UpdateNameRequest)`         | `Result<User, "unauthenticated">`                                |
 
 `now: () => Date` is the clock, `store: AccountStore` the storage, and
 `jwtSecret: string` the HS256 signing key.
@@ -70,6 +72,7 @@ Everything a caller must know to use this module. Tests use only this.
 | `takeVerification(tokenHash)`                          | Deletes and returns `{ userId, expiresAt }`, or `undefined`                                                         |
 | `findAboutMe(userId)`                                  | The user's About Me, `""` if none was given; `undefined` for an unknown user                                        |
 | `setAboutMe(userId, aboutMe)`                          | Replaces the About Me; changes nothing else, `tokenVersion` included                                                |
+| `setName(userId, name)`                                | Replaces the name; changes nothing else, `tokenVersion` included                                                    |
 
 Rules a caller can rely on:
 
@@ -96,16 +99,19 @@ Rules a caller can rely on:
   store keeps it beside the user (`findAboutMe`, `setAboutMe`).
 - `aboutMe` and `updateAboutMe` give the token's user's name and About
   Me. Updating does not bump `tokenVersion`, so every token keeps working.
+- `updateName` replaces the token's user's name through `setName` and
+  returns the updated `User`. Updating the name does not bump
+  `tokenVersion`, so every token keeps working.
 
 ### Error modes
 
-| Situation                                                         | Result                                                                                                                 |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Register an email that exists, in any case                        | `{ ok: false, code: "email_taken" }`                                                                                   |
-| Log in with a wrong password or unknown email                     | `{ ok: false, code: "invalid_credentials" }`                                                                           |
-| Token malformed, wrongly signed, expired or from an older version | `authenticate` returns `undefined`; `changePassword`, `logOut`, `aboutMe` and `updateAboutMe` return `unauthenticated` |
-| Wrong `currentPassword`                                           | `{ ok: false, code: "invalid_credentials" }`, nothing changes                                                          |
-| The store throws                                                  | The error is passed on to the caller                                                                                   |
+| Situation                                                         | Result                                                                                                                               |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Register an email that exists, in any case                        | `{ ok: false, code: "email_taken" }`                                                                                                 |
+| Log in with a wrong password or unknown email                     | `{ ok: false, code: "invalid_credentials" }`                                                                                         |
+| Token malformed, wrongly signed, expired or from an older version | `authenticate` returns `undefined`; `changePassword`, `logOut`, `aboutMe`, `updateAboutMe` and `updateName` return `unauthenticated` |
+| Wrong `currentPassword`                                           | `{ ok: false, code: "invalid_credentials" }`, nothing changes                                                                        |
+| The store throws                                                  | The error is passed on to the caller                                                                                                 |
 
 ### Configuration
 
@@ -241,6 +247,21 @@ their link.
 - **Input:** `aboutMe` and `updateAboutMe` with `"not-a-jwt"`, and with a
   token after it has expired
 - **Expected:** `{ ok: false, code: "unauthenticated" }` each time
+
+### ACC-22: Update name replaces the name and keeps the session
+
+- **Input:** register Ada with `aboutMe: "I write notes."` and log in; `updateName(token, { name: "Ada King" })`; then `authenticate(token)`, `aboutMe(token)` and log in with her password
+- **Expected:** `ok` with Ada's `User`, same `id` and `email`, `name: "Ada King"`; the same `User`; `{ name: "Ada King", aboutMe: "I write notes." }`; `ok` with a `Session`
+
+### ACC-23: Update name changes only that user's name
+
+- **Input:** users A and B log in; A calls `updateName` with `"New A"`; `authenticate` with B's token
+- **Expected:** B's `User` with the name B registered with
+
+### ACC-24: Update name needs a valid token
+
+- **Input:** `updateName` with `"not-a-jwt"`, and with a token after it has expired
+- **Expected:** `{ ok: false, code: "unauthenticated" }` each time, and the stored name is unchanged
 
 ## Invariants
 

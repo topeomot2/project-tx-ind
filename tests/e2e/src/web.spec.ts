@@ -590,3 +590,135 @@ test("WEB-23: the browser tab title follows the visitor", async ({ page }) => {
 
   expect(await page.evaluate(() => "webTwentyThree" in window)).toBe(true);
 });
+
+// Changing the name (issue #86).
+const nameMessage = "Enter a name of 1 to 100 characters.";
+
+/** The "Name" text box of the change name page. */
+const nameBox = (page: Page) =>
+  page.getByRole("textbox", { name: "Name", exact: true });
+
+/** Opens /change-name and waits until the box holds the current name. */
+async function openChangeName(page: Page) {
+  await page.goto("/change-name");
+  await expect(
+    page.getByRole("heading", { name: "Change name" }),
+  ).toBeVisible();
+  await expect(nameBox(page)).toHaveValue(name);
+}
+
+/** Replaces the name on the change name page and presses "Save". */
+async function saveName(page: Page, newName: string) {
+  await nameBox(page).fill(newName);
+  await page.getByRole("button", { name: "Save" }).click();
+}
+
+test("WEB-24: a logged-in visitor can change their name", async ({ page }) => {
+  await loggedInAda(page);
+  await page.goto("/personal-details");
+  await expect(
+    page.getByRole("heading", { name: "Edit personal details" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Change name" }).click();
+  await expect(page).toHaveURL(/\/change-name$/);
+  await expect(
+    page.getByRole("heading", { name: "Change name" }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle("Change name · Project TX");
+  await expect(nameBox(page)).toHaveValue(name);
+  await saveName(page, "Ada King");
+
+  await expect(page).toHaveURL(/\/personal-details$/);
+  await expect(
+    page.getByRole("heading", { name: "Edit personal details" }),
+  ).toBeVisible();
+  await expect(page.getByText("Ada King")).toBeVisible();
+  await page.goto("/about-me");
+  await expect(page.getByRole("heading", { name: "About me" })).toBeVisible();
+  await expect(page.getByText("Ada King")).toBeVisible();
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Welcome, Ada King" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Welcome, Ada King" }),
+  ).toBeVisible();
+});
+
+test("WEB-25: the change name form checks the name before sending", async ({
+  page,
+}) => {
+  await loggedInAda(page);
+  await openChangeName(page);
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith(`${apiURL}/users/me/name`)) {
+      sent.push(request.url());
+    }
+  });
+
+  for (const bad of ["   ", "a".repeat(101)]) {
+    await saveName(page, bad);
+
+    await expect(page.getByText(nameMessage)).toBeVisible();
+    // The message is tied to the Name field, not just shown on the page.
+    await expect(nameBox(page)).toHaveAccessibleDescription(nameMessage);
+    await expect(page).toHaveURL(/\/change-name$/);
+  }
+  expect(sent).toEqual([]);
+  await page.goto("/personal-details");
+  await expect(
+    page.getByRole("heading", { name: "Edit personal details" }),
+  ).toBeVisible();
+  await expect(page.getByText(name)).toBeVisible();
+});
+
+test("WEB-26: the change name page needs a session that still works", async ({
+  browser,
+}) => {
+  const visitor = await (await browser.newContext()).newPage();
+  const a = await (await browser.newContext()).newPage();
+  const b = await (await browser.newContext()).newPage();
+  const email = await loggedInAda(a);
+  await fillLogIn(b, email);
+  await expect(welcome(b)).toBeVisible();
+  await openChangeName(b);
+
+  await visitor.goto("/change-name");
+  await a.getByRole("button", { name: "Log out" }).click();
+  await expect(a).toHaveURL(/\/login$/);
+  await saveName(b, "Ada King");
+
+  await expect(visitor).toHaveURL(/\/login$/);
+  await expect(visitor.getByRole("heading", { name: "Log in" })).toBeVisible();
+  await expect(b).toHaveURL(/\/login$/);
+  await expect(b.getByRole("heading", { name: "Log in" })).toBeVisible();
+  await fillLogIn(b, email);
+  await expect(welcome(b)).toBeVisible();
+});
+
+test("WEB-27: a failing api shows a general error on the change name page", async ({
+  page,
+}) => {
+  await loggedInAda(page);
+  await page.route(`${apiURL}/users/me/name`, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "internal_error",
+        message: "Something went wrong.",
+      }),
+    }),
+  );
+  await openChangeName(page);
+
+  await saveName(page, "Ada King");
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "Something went wrong. Try again.",
+  );
+  await expect(page).toHaveURL(/\/change-name$/);
+});

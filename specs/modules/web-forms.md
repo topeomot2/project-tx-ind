@@ -1,8 +1,14 @@
 ---
 id: WFORM
 status: approved
-issue: 35
-contracts: [RegisterRequest, UpdateAboutMeRequest, ChangePasswordRequest]
+issue: 86
+contracts:
+  [
+    RegisterRequest,
+    UpdateAboutMeRequest,
+    ChangePasswordRequest,
+    UpdateNameRequest,
+  ]
 ---
 
 # Web form checks
@@ -11,8 +17,8 @@ Where it lives: `apps/web/src/forms.ts`
 
 ## Purpose
 
-Checks the register form, the About Me form and the change password form
-in the browser before
+Checks the register form, the About Me form, the change password form
+and the change name form in the browser before
 they are sent, and gives the
 message to show next to each field, so the visitor finds mistakes without
 a round trip. The api checks again (USER-3); this module only spares the
@@ -29,6 +35,7 @@ visitor a request.
 | `aboutMeErrors`        | function | `aboutMeErrors({ aboutMe })`: `{ aboutMe?: string }`, checked with `UpdateAboutMeRequest`         |
 | `changePasswordErrors` | function | `changePasswordErrors({ currentPassword, newPassword, confirmPassword })`: `ChangePasswordErrors` |
 | `ChangePasswordErrors` | type     | `{ currentPassword?: string, newPassword?: string, confirmPassword?: string }`                    |
+| `nameErrors`           | function | `nameErrors({ name })`: `{ name?: string }`, checked with `UpdateNameRequest`                     |
 
 Inputs are the raw strings from the form. The result has a message for
 each field that the `RegisterRequest` contract rejects, and no key for a
@@ -40,6 +47,9 @@ field it accepts:
 | `email`    | `"Enter a valid email address."`          |
 | `password` | `"A password has 15 to 128 characters."`  |
 | `aboutMe`  | `"About me has at most 1000 characters."` |
+
+`nameErrors` uses the register form's `name` message:
+`"Enter a name of 1 to 100 characters."`.
 
 `changePasswordErrors` checks `currentPassword` and `newPassword` with the
 `ChangePasswordRequest` contract; `confirmPassword` must equal
@@ -98,6 +108,11 @@ field it accepts:
 
 - **Input:** `{ currentPassword: "correct horse battery", newPassword: "tr0ub4dor & 3 more", confirmPassword: "tr0ub4dor & 3 more" }`; then `{ currentPassword: "", newPassword: "p".repeat(14), confirmPassword: "something else entirely" }`; then the first form with `confirmPassword: "tr0ub4dor & 3 mor"`; then the first form with `newPassword` and `confirmPassword` both `"🔑".repeat(15)`
 - **Expected:** `{}`; all three messages, under `currentPassword`, `newPassword` and `confirmPassword`; `{ confirmPassword: <match message> }`; `{}`
+
+### WFORM-10: The change name form checks the name
+
+- **Input:** `nameErrors({ name: "Ada King" })`; with `"   "`; with 100 `"a"`s; with 101 `"a"`s
+- **Expected:** `{}`; `{ name: <name message> }`; `{}`; `{ name: <name message> }`
 
 ## Invariants
 

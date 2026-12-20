@@ -15,6 +15,7 @@ export {
   SessionSchema,
   UserSchema,
   UpdateAboutMeRequestSchema,
+  UpdateNameRequestSchema,
   VerifyEmailRequestSchema,
   type AboutMe,
   type ChangePasswordRequest,
@@ -23,6 +24,7 @@ export {
   type ResendVerificationRequest,
   type Session,
   type UpdateAboutMeRequest,
+  type UpdateNameRequest,
   type User,
   type VerifyEmailRequest,
 } from "./users.ts";

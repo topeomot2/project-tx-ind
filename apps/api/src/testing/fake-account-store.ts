@@ -100,5 +100,9 @@ export function fakeAccountStore({
       aboutMes.set(userId, aboutMe);
       return Promise.resolve();
     },
+    async setName(userId, name) {
+      received.push(userId, name);
+      await update(userId, { name });
+    },
   };
 }
