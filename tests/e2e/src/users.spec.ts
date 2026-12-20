@@ -362,3 +362,129 @@ test("USER-14: logging out needs a valid session", async ({ request }) => {
     expect(await errorCode(response)).toBe("unauthenticated");
   }
 });
+
+async function putName(
+  request: APIRequestContext,
+  token: string | undefined,
+  body: unknown,
+) {
+  return request.put("/users/me/name", {
+    data: body,
+    headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+  });
+}
+
+async function aboutOf(request: APIRequestContext, token: string) {
+  const response = await request.get("/users/me/about", {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  return (await response.json()) as { name: string; aboutMe: string };
+}
+
+async function setAbout(
+  request: APIRequestContext,
+  token: string,
+  aboutMe: string,
+) {
+  const response = await request.put("/users/me/about", {
+    data: { aboutMe },
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(response.status()).toBe(200);
+}
+
+test("USER-15: a logged-in user can change their name", async ({ request }) => {
+  const email = freshEmail();
+  await register(request, email);
+  const t1 = await tokenFor(request, email);
+  const t2 = await tokenFor(request, email);
+  await setAbout(request, t1, "I write notes.");
+  const before = UserSchema.parse(await (await me(request, t1)).json());
+
+  const response = await putName(request, t1, { name: "  Ada King  " });
+
+  expect(response.status()).toBe(200);
+  const expected = { id: before.id, email, name: "Ada King" };
+  expect(UserSchema.parse(await response.json())).toEqual(expected);
+  for (const token of [t1, t2]) {
+    const result = await me(request, token);
+    expect(result.status()).toBe(200);
+    expect(await result.json()).toEqual(expected);
+  }
+  expect(await aboutOf(request, t1)).toEqual({
+    name: "Ada King",
+    aboutMe: "I write notes.",
+  });
+  expect((await logIn(request, email)).status()).toBe(200);
+});
+
+test("USER-16: the new name must follow the name rules", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await register(request, email);
+  const token = await tokenFor(request, email);
+
+  for (const name of ["", "   ", "a".repeat(101)]) {
+    const response = await putName(request, token, { name });
+    expect(response.status()).toBe(400);
+    expect(await errorCode(response)).toBe("validation_failed");
+  }
+  const unchanged = await (await me(request, token)).json();
+  const ok = await putName(request, token, { name: "a".repeat(100) });
+
+  expect(unchanged).toMatchObject({ name: "Ada Lovelace" });
+  expect(ok.status()).toBe(200);
+});
+
+test("USER-17: changing the name cannot change anything else", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await register(request, email);
+  const token = await tokenFor(request, email);
+  await setAbout(request, token, "Before");
+
+  const extras = [
+    { email: "eve@example.com" },
+    { password: "a whole new password" },
+    { aboutMe: "x" },
+  ];
+  for (const extra of extras) {
+    const response = await putName(request, token, { name: "Eve", ...extra });
+    expect(response.status()).toBe(400);
+    expect(await errorCode(response)).toBe("validation_failed");
+  }
+
+  expect(await (await me(request, token)).json()).toMatchObject({
+    name: "Ada Lovelace",
+    email,
+  });
+  expect(await aboutOf(request, token)).toEqual({
+    name: "Ada Lovelace",
+    aboutMe: "Before",
+  });
+  expect((await logIn(request, email)).status()).toBe(200);
+});
+
+test("USER-18: changing the name needs a valid session", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await register(request, email);
+  const token = await tokenFor(request, email);
+  const at = token.lastIndexOf(".") + 1;
+  const forged =
+    token.slice(0, at) + (token[at] === "A" ? "B" : "A") + token.slice(at + 1);
+
+  const responses = [
+    await putName(request, undefined, { name: "Ada King" }),
+    await putName(request, "not-a-jwt", { name: "Ada King" }),
+    await putName(request, forged, { name: "Ada King" }),
+  ];
+
+  for (const response of responses) {
+    expect(response.status()).toBe(401);
+    expect(await errorCode(response)).toBe("unauthenticated");
+  }
+});
