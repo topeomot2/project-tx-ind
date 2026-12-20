@@ -71,8 +71,12 @@ export function createVerification({
       // A link whose email the server rejected was never sent: it must not
       // count. Any other failure may have delivered it, so it stays.
       if (error instanceof MailRejected) {
-        // Pass on the mailer's error, not one from the cleanup.
-        await store.takeVerification(verification.tokenHash).catch(() => {});
+        try {
+          await store.takeVerification(verification.tokenHash);
+        } catch {
+          // Pass on the mailer's error, not the cleanup's: the link then
+          // counts until it expires, which errs on the side of the limit.
+        }
       }
       throw error;
     }
