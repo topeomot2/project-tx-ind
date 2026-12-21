@@ -1,0 +1,23 @@
+[33m01:57:32 (22134) WARN ProjectReader[39m Warning: No files found for mutation with the given glob expressions. As a result, a dry-run will be performed without actually modifying anything. If you intended to mutate files, please check and adjust the configuration. Current glob pattern(s) used: . To enable file mutation, consider configuring the `mutate` property in your configuration file or using the --mutate option via the command line.
+[32m01:57:32 (22134) INFO Instrumenter[39m Instrumented 0 source file(s) with 0 mutant(s)
+[32m01:57:33 (22134) INFO ConcurrencyTokenProvider[39m Creating 9 test runner process(es).
+[32m01:57:35 (22134) INFO BroadcastReporter[39m Detected that current console does not support the "progress" reporter, downgrading to "progress-append-only" reporter
+[32m01:57:36 (22134) INFO DryRunExecutor[39m Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+[33m01:57:36 (25723) WARN VitestTestRunner[39m Vitest failed to find test files related to mutated files. Either disable `vitest.related` or import your source files directly from your test files. See https://stryker-mutator.io/docs/stryker-js/troubleshooting/#vitest-failed-to-find-test-files-related-to-mutated-files
+[32m01:57:36 (22134) INFO DryRunExecutor[39m No tests were found
+[91m01:57:36 (22134) ERROR Stryker[39m No tests were executed. Stryker will exit prematurely. Please check your configuration.
+file:///private/tmp/claude-501/s/272330070800/scratchpad/orchestrator/node_modules/.pnpm/@stryker-mutator+core@10.1.1_@types+node@26.6.11_typescript@6.0.3/node_modules/@stryker-mutator/core/dist/src/process/3-dry-run-executor.js:47
+            throw new ConfigError('No tests were executed. Stryker will exit prematurely. Please check your configuration.');
+                  ^
+
+ConfigError: No tests were executed. Stryker will exit prematurely. Please check your configuration.
+    at DryRunExecutor.execute (file:///private/tmp/claude-501/s/272330070800/scratchpad/orchestrator/node_modules/.pnpm/@stryker-mutator+core@10.1.1_@types+node@26.6.11_typescript@6.0.3/node_modules/@stryker-mutator/core/dist/src/process/3-dry-run-executor.js:47:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Stryker.run (file:///private/tmp/claude-501/s/272330070800/scratchpad/orchestrator/node_modules/.pnpm/@stryker-mutator+core@10.1.1_@types+node@26.6.11_typescript@6.0.3/node_modules/@stryker-mutator/core/dist/src/stryker.js:52:53)
+    at async Stryker.runMutationTest (file:///private/tmp/claude-501/s/272330070800/scratchpad/orchestrator/node_modules/.pnpm/@stryker-mutator+core@10.1.1_@types+node@26.6.11_typescript@6.0.3/node_modules/@stryker-mutator/core/dist/src/stryker.js:27:20)
+    at async Command.<anonymous> (file:///private/tmp/claude-501/s/272330070800/scratchpad/orchestrator/node_modules/.pnpm/@stryker-mutator+core@10.1.1_@types+node@26.6.11_typescript@6.0.3/node_modules/@stryker-mutator/core/dist/src/stryker-cli.js:51:13) {
+  innerError: undefined
+}
+
+Node.js v26.13.1
+sa 1

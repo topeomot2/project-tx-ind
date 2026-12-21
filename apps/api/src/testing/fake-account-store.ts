@@ -12,6 +12,12 @@ import type { AccountStore, StoredUser } from "../accounts.ts";
  *
  * Locked like the tests: only spec and test work changes it.
  */
+/** Puts a table back as a copy of it was. */
+function restore<K, V>(table: Map<K, V>, copy: Map<K, V>): void {
+  table.clear();
+  for (const [key, value] of copy) table.set(key, value);
+}
+
 export function fakeAccountStore({
   verifyOnInsert = false,
 } = {}): AccountStore & {
@@ -159,6 +165,27 @@ export function fakeAccountStore({
         }
       }
       return Promise.resolve(found && { ...found });
+    },
+    async inOneStep(work) {
+      // Postgres runs it as a transaction; here a failure puts every table
+      // back as it was, so tests see the same all-or-nothing.
+      const saved = {
+        users: new Map(users),
+        verifications: new Map(verifications),
+        aboutMes: new Map(aboutMes),
+        loginFailures: [...loginFailures],
+        passwordResets: new Map(passwordResets),
+      };
+      try {
+        return await work(this);
+      } catch (error) {
+        restore(users, saved.users);
+        restore(verifications, saved.verifications);
+        restore(aboutMes, saved.aboutMes);
+        restore(passwordResets, saved.passwordResets);
+        loginFailures.splice(0, loginFailures.length, ...saved.loginFailures);
+        throw error;
+      }
     },
   };
 }

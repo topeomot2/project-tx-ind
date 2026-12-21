@@ -58,24 +58,26 @@ export function createPasswordReset({
       });
     },
     async confirm(token, password) {
-      const stored = await store.takePasswordReset(hashOf(token));
-      if (
-        stored === undefined ||
-        now().getTime() >= stored.expiresAt.getTime()
-      ) {
-        return { ok: false, code: "invalid_token" };
-      }
+      // Hashing is slow and touches no data, so it runs before the step.
       const passwordHash = await passwords.hashPassword(password);
-      const user = await store.findUserById(stored.userId);
-      if (user === undefined) {
-        return { ok: false, code: "invalid_token" };
-      }
-      // The password is written last: if any step before it fails, the old
-      // password still works and the user asks for a new link. A reset
-      // never commits the new password while leaving the login hold.
-      await store.clearLoginFailures(user.email);
-      await store.setPasswordHash(user.id, passwordHash);
-      return { ok: true, value: null };
+      // One step: if any write fails, the link, the login hold and the old
+      // password all stay as they were, and the same link can be used again.
+      return store.inOneStep<Result<null, "invalid_token">>(async (step) => {
+        const stored = await step.takePasswordReset(hashOf(token));
+        if (
+          stored === undefined ||
+          now().getTime() >= stored.expiresAt.getTime()
+        ) {
+          return { ok: false, code: "invalid_token" };
+        }
+        const user = await step.findUserById(stored.userId);
+        if (user === undefined) {
+          return { ok: false, code: "invalid_token" };
+        }
+        await step.setPasswordHash(user.id, passwordHash);
+        await step.clearLoginFailures(user.email);
+        return { ok: true, value: null };
+      });
     },
   };
 }

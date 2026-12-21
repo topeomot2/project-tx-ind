@@ -56,6 +56,40 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     async close() {
       await sql.end({ timeout: 5 });
     },
+    ...queries(sql),
+    async inOneStep(work) {
+      // A plain transaction: if work throws, Postgres keeps none of it.
+      const result = await sql.begin(async (tx) => ({
+        value: await work(inTransaction(tx)),
+      }));
+      return result.value;
+    },
+  };
+}
+
+/** The pool, or one transaction of it. */
+type Query = postgres.Sql | postgres.TransactionSql;
+
+/** Runs `work` as one step: a transaction, or a savepoint inside one. */
+async function atomically<T>(
+  q: Query,
+  work: (tx: postgres.TransactionSql) => Promise<T>,
+): Promise<T> {
+  return "savepoint" in q ? q.savepoint(work) : q.begin(work);
+}
+
+/** The store bound to one transaction: what inOneStep's work is given. */
+function inTransaction(tx: postgres.TransactionSql): AccountStore {
+  return {
+    ...queries(tx),
+    // Already one step: the outer transaction covers it.
+    inOneStep: (work) => work(inTransaction(tx)),
+  };
+}
+
+/** Every AccountStore query, against the pool or one transaction. */
+function queries(sql: Query): Omit<AccountStore, "inOneStep"> {
+  return {
     async insertUser({ name, email, passwordHash, aboutMe = "" }) {
       const rows = await sql<Row[]>`
         insert into users (name, email, password_hash, about_me)
@@ -122,7 +156,7 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     }) {
       // Locking the user's row makes counting and storing one step: calls
       // at the same time for one user wait for each other.
-      return await sql.begin(async (tx) => {
+      return await atomically(sql, async (tx) => {
         await tx`select id from users where id = ${userId} for update`;
         const [row] = await tx<{ count: number }[]>`
           select count(*)::int as count from email_verifications

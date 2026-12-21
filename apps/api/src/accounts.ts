@@ -112,6 +112,12 @@ export interface AccountStore {
   takePasswordReset(
     tokenHash: string,
   ): Promise<{ userId: string; expiresAt: Date } | undefined>;
+  /**
+   * Runs `work` against the store as one step: if it throws, nothing it
+   * wrote is kept. A password reset uses it, so a failure part way never
+   * leaves the link used up with the old password still in place.
+   */
+  inOneStep<T>(work: (store: AccountStore) => Promise<T>): Promise<T>;
 }
 
 export interface Accounts {
