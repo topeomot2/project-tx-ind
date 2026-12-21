@@ -491,7 +491,8 @@ describe("accounts and the name", () => {
           },
         },
       });
-      return { accounts, store, clock, checks };
+      const counts: number[] = [];
+      return { accounts, store, clock, checks, counts };
     }
 
     async function wrong(accounts: Accounts, email: string, times: number) {
@@ -574,25 +575,47 @@ describe("accounts and the name", () => {
       );
     });
 
+    it("ACC-27: a right password in another case clears the failures", async () => {
+      const { accounts, store } = holdSetup("2026-12-21T12:00:00.000Z");
+      await accounts.register(ada);
+      await wrong(accounts, ada.email, 4);
+
+      const result = await accounts.logIn({
+        email: "ADA@Example.com",
+        password: ada.password,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(await store.countLoginFailures(ada.email, epoch)).toBe(0);
+    });
+
     it("ACC-28: a right password clears the failures", async () => {
-      const sequence = async (accounts: Accounts, who: typeof ada) => {
+      const sequence = async (
+        setup: ReturnType<typeof holdSetup>,
+        who: typeof ada,
+      ) => {
+        const { accounts, store } = setup;
         await accounts.register(who);
         const out = [];
         for (let i = 0; i < 2; i++) {
           await wrong(accounts, who.email, 4);
+          setup.counts.push(await store.countLoginFailures(who.email, epoch));
           out.push(
             await accounts.logIn({ email: who.email, password: who.password }),
           );
+          setup.counts.push(await store.countLoginFailures(who.email, epoch));
         }
         return out;
       };
       const verified = holdSetup("2026-12-21T12:00:00.000Z", true);
       const unverified = holdSetup("2026-12-21T12:00:00.000Z", false);
 
-      const adaAnswers = await sequence(verified.accounts, ada);
-      const graceAnswers = await sequence(unverified.accounts, grace);
+      const adaAnswers = await sequence(verified, ada);
+      const graceAnswers = await sequence(unverified, grace);
 
       expect(adaAnswers.map((r) => r.ok)).toEqual([true, true]);
+      expect(verified.counts).toEqual([4, 0, 4, 0]);
+      expect(unverified.counts).toEqual([4, 0, 4, 0]);
       expect(graceAnswers).toEqual([
         { ok: false, code: "email_not_verified" },
         { ok: false, code: "email_not_verified" },

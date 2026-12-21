@@ -488,23 +488,61 @@ describe("Postgres account store", () => {
     };
   }
 
-  /** Runs body on a store over a new migrated database. */
-  async function withFreshStore(
+  const olderUsers = `
+    create table users (
+      id uuid primary key default gen_random_uuid(),
+      name text not null,
+      email text not null unique,
+      password_hash text not null,
+      token_version integer not null default 0
+    )
+  `;
+
+  /**
+   * Runs body on a store migrated either from nothing or from an older
+   * populated users table, and checks the user survived the upgrade.
+   */
+  async function onEachPath(
     name: string,
-    body: (db: PostgresAccountStore) => Promise<void>,
+    body: (
+      db: PostgresAccountStore,
+      path: string,
+      url: string,
+    ) => Promise<void>,
   ) {
-    const db = createPostgresAccountStore(await freshDatabase(name));
-    try {
-      await db.migrate();
-      await body(db);
-    } finally {
-      await db.close();
-      await dropDatabase(name);
+    for (const path of ["fresh", "upgraded"]) {
+      const dbName = `${name}_${path}`;
+      const url = await freshDatabase(dbName);
+      let id = "";
+      if (path === "upgraded") {
+        const older = postgres(url, { max: 1, onnotice: () => undefined });
+        await older.unsafe(olderUsers);
+        const [row] = await older<{ id: string }[]>`
+          insert into users (name, email, password_hash)
+          values ('Store Old', 'storeold@example.com', 'h1')
+          returning id
+        `;
+        id = row?.id ?? "";
+        await older.end({ timeout: 5 });
+      }
+      const db = createPostgresAccountStore(url);
+      try {
+        await db.migrate();
+        if (path === "upgraded") {
+          expect((await db.findUserById(id))?.email).toBe(
+            "storeold@example.com",
+          );
+        }
+        await body(db, path, url);
+      } finally {
+        await db.close();
+        await dropDatabase(dbName);
+      }
     }
   }
 
   it("STORE-19: login failures are counted after a time, by email", async () => {
-    await withFreshStore("store19", async (db) => {
+    await onEachPath("store19", async (db) => {
       const counts = await checkCountsAfterATime(db);
 
       expect(counts.atTen).toBe(1);
@@ -514,7 +552,7 @@ describe("Postgres account store", () => {
   });
 
   it("STORE-20: clearing removes one email's failures only", async () => {
-    await withFreshStore("store20", async (db) => {
+    await onEachPath("store20", async (db) => {
       const counts = await checkClearOneEmail(db);
 
       expect(counts.a).toBe(0);
@@ -523,46 +561,21 @@ describe("Postgres account store", () => {
   });
 
   it("STORE-21: migrate creates the login failures table", async () => {
-    const columnsOf = async (url: string) => {
+    await onEachPath("store21", async (db, path, url) => {
+      const counts = await checkCountsAfterATime(db);
       const admin = postgres(url, { max: 1, onnotice: () => undefined });
       const rows = await admin<{ column_name: string }[]>`
         select column_name from information_schema.columns
         where table_name = 'login_failures'
       `;
       await admin.end({ timeout: 5 });
-      return rows.map((row) => row.column_name).sort();
-    };
+      const columns = rows.map((row) => row.column_name).sort();
 
-    const emptyUrl = await freshDatabase("store21_empty");
-    const empty = createPostgresAccountStore(emptyUrl);
-    await empty.migrate();
-    const emptyColumns = await columnsOf(emptyUrl);
-    const emptyCounts = await checkCountsAfterATime(empty);
-    await empty.close();
-    await dropDatabase("store21_empty");
-
-    const olderUrl = await freshDatabase("store21_older");
-    const older = postgres(olderUrl, { max: 1, onnotice: () => undefined });
-    await older`
-      create table users (
-        id uuid primary key default gen_random_uuid(),
-        name text not null,
-        email text not null unique,
-        password_hash text not null,
-        token_version integer not null default 0
-      )
-    `;
-    await older.end({ timeout: 5 });
-    const upgraded = createPostgresAccountStore(olderUrl);
-    await upgraded.migrate();
-    const olderColumns = await columnsOf(olderUrl);
-    const olderCleared = await checkClearOneEmail(upgraded);
-    await upgraded.close();
-    await dropDatabase("store21_older");
-
-    expect(emptyColumns).toEqual(["at", "email"]);
-    expect(olderColumns).toEqual(["at", "email"]);
-    expect(emptyCounts).toEqual({ atTen: 1, justBefore: 2, other: 0 });
-    expect(olderCleared).toEqual({ a: 0, b: 2 });
+      expect([path, counts]).toEqual([
+        path,
+        { atTen: 1, justBefore: 2, other: 0 },
+      ]);
+      expect(columns).toEqual(["at", "email"]);
+    });
   });
 });

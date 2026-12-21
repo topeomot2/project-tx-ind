@@ -531,6 +531,9 @@ test("USER-20: five wrong passwords hold an email back", async ({
   await register(request, ada);
   await register(request, grace);
 
+  const mixedCase = await logIn(request, ada.toUpperCase());
+  expect(mixedCase.status()).toBe(200);
+
   const responses = [];
   for (let i = 0; i < 4; i++) {
     responses.push(await logIn(request, ada, "wrong password"));
