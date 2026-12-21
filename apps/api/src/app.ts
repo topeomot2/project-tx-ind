@@ -2,7 +2,9 @@ import {
   ChangePasswordRequestSchema,
   LogInRequestSchema,
   RegisterRequestSchema,
+  RequestPasswordResetRequestSchema,
   ResendVerificationRequestSchema,
+  ResetPasswordRequestSchema,
   UpdateAboutMeRequestSchema,
   UpdateNameRequestSchema,
   VerifyEmailRequestSchema,
@@ -17,12 +19,18 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 import type { Accounts } from "./accounts.ts";
 import type { Db } from "./db.ts";
+import type { PasswordReset } from "./password-reset.ts";
 import type { Verification } from "./verification.ts";
 
 export interface AppDeps {
   db: Db;
   accounts: Accounts;
   verification: Verification;
+  /**
+   * Password reset links (specs/product/password-reset.md). Without it the
+   * password reset routes are not there.
+   */
+  passwordReset?: PasswordReset;
   /** Origins allowed by CORS (specs/product/web-access.md). */
   webOrigins: readonly string[];
 }
@@ -36,6 +44,7 @@ export function createApp({
   db,
   accounts,
   verification,
+  passwordReset,
   webOrigins,
 }: AppDeps): Hono {
   const app = new Hono();
@@ -220,6 +229,51 @@ export function createApp({
     }
     return c.json(result.value satisfies Session);
   });
+
+  // Password reset routes: specs/product/password-reset.md.
+  if (passwordReset !== undefined) {
+    app.post("/password-resets", async (c) => {
+      const body = await parseBody(
+        c.req.raw,
+        RequestPasswordResetRequestSchema,
+      );
+      if (!body.ok) {
+        return c.json(body.error, 400);
+      }
+      // RESET-2: the answer never waits for, or depends on, the lookup and
+      // the email, so neither its status nor its timing says whether the
+      // account exists. Failures are logged, not shown to the caller.
+      passwordReset.request(body.value.email).catch((error: unknown) => {
+        // Only the error's kind: an SMTP refusal can name the recipient,
+        // and an email address must not reach the logs.
+        console.error(
+          `A password reset email failed: ${error instanceof Error ? error.name : "unknown error"}`,
+        );
+      });
+      return c.body(null, 202);
+    });
+
+    app.post("/password-resets/confirm", async (c) => {
+      const body = await parseBody(c.req.raw, ResetPasswordRequestSchema);
+      if (!body.ok) {
+        return c.json(body.error, 400);
+      }
+      const result = await passwordReset.confirm(
+        body.value.token,
+        body.value.password,
+      );
+      if (!result.ok) {
+        return c.json(
+          {
+            code: "invalid_token",
+            message: "This link is not valid.",
+          } satisfies ApiError,
+          400,
+        );
+      }
+      return c.body(null, 204);
+    });
+  }
 
   app.notFound((c) =>
     c.json(

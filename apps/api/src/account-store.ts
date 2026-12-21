@@ -56,6 +56,41 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     async close() {
       await sql.end({ timeout: 5 });
     },
+    ...queries(sql),
+    async inOneStep(work) {
+      // A plain transaction: if work throws, Postgres keeps none of it.
+      const result = await sql.begin(async (tx) => ({
+        value: await work(inTransaction(tx)),
+      }));
+      return result.value;
+    },
+  };
+}
+
+/** The pool, or one transaction of it. */
+type Query = postgres.Sql | postgres.TransactionSql;
+
+/** Runs `work` as one step: a transaction, or a savepoint inside one. */
+async function atomically<T>(
+  q: Query,
+  work: (tx: postgres.TransactionSql) => Promise<T>,
+): Promise<T> {
+  return "savepoint" in q ? q.savepoint(work) : q.begin(work);
+}
+
+/** The store bound to one transaction: what inOneStep's work is given. */
+function inTransaction(tx: postgres.TransactionSql): AccountStore {
+  return {
+    ...queries(tx),
+    // A savepoint: if work throws, its writes go even when the caller
+    // catches the error and the outer transaction commits.
+    inOneStep: (work) => tx.savepoint((sp) => work(inTransaction(sp))),
+  };
+}
+
+/** Every AccountStore query, against the pool or one transaction. */
+function queries(sql: Query): Omit<AccountStore, "inOneStep"> {
+  return {
     async insertUser({ name, email, passwordHash, aboutMe = "" }) {
       const rows = await sql<Row[]>`
         insert into users (name, email, password_hash, about_me)
@@ -122,7 +157,7 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     }) {
       // Locking the user's row makes counting and storing one step: calls
       // at the same time for one user wait for each other.
-      return await sql.begin(async (tx) => {
+      return await atomically(sql, async (tx) => {
         await tx`select id from users where id = ${userId} for update`;
         const [row] = await tx<{ count: number }[]>`
           select count(*)::int as count from email_verifications
@@ -142,11 +177,30 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
         return true;
       });
     },
-    insertPasswordReset() {
-      throw new Error("NotImplemented");
+    async insertPasswordReset({ userId, tokenHash, expiresAt }) {
+      await sql`
+        insert into password_resets (token_hash, user_id, expires_at)
+        values (${tokenHash}, ${userId}, ${expiresAt})
+      `;
     },
-    takePasswordReset() {
-      throw new Error("NotImplemented");
+    async takePasswordReset(tokenHash) {
+      // One statement: the link and every other link of its user go together.
+      const [row] = await sql<{ user_id: string; expires_at: Date }[]>`
+        with taken as (
+          select user_id, expires_at from password_resets
+          where token_hash = ${tokenHash}
+        ),
+        deleted as (
+          delete from password_resets
+          where user_id in (select user_id from taken)
+          returning token_hash
+        )
+        select taken.user_id, taken.expires_at from taken
+        where exists (
+          select 1 from deleted where deleted.token_hash = ${tokenHash}
+        )
+      `;
+      return row && { userId: row.user_id, expiresAt: row.expires_at };
     },
     async takeVerification(tokenHash) {
       const [row] = await sql<{ user_id: string; expires_at: Date }[]>`
