@@ -34,6 +34,7 @@ function setup({ start = "2026-12-21T12:00:00.000Z", verified = true } = {}) {
     mailer,
     now,
     webUrl: "http://web.test",
+    log: () => undefined,
     passwords: testPasswords,
   });
   const accounts = createAccounts({
