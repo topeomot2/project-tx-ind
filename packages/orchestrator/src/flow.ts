@@ -1,6 +1,6 @@
 // The whole life of a task, on one page:
 //
-//   plan x2 -> judge -> (owner's OK) -> implement -> gates -> review -> ship
+//   plan -> critique -> revise -> (owner's OK) -> implement -> gates -> review -> ship
 //
 // Each `step` is stored when it ends. After a crash this runs again from the
 // top and takes the stored results, so the loops, counts and limits come out
@@ -8,23 +8,28 @@
 import { z } from "zod";
 import type { Autonomy } from "./config.ts";
 import { Blocked } from "./errors.ts";
-import { GateResultSchema, StallRule, type GateResult } from "./gates.ts";
+import {
+  failure,
+  GateResultSchema,
+  StallRule,
+  type GateResult,
+} from "./gates.ts";
 import type { Input } from "./prompts.ts";
 import {
-  JudgedPlanSchema,
+  CritiqueSchema,
   PlanSchema,
   ReviewSchema,
   WorkSchema,
-  type JudgedPlan,
+  type Critique,
   type Plan,
   type Review,
   type Work,
 } from "./schemas.ts";
 import type { Sync } from "./worktree.ts";
 
-/** Review rejections before the task goes back to the planners, once. */
+/** Review rejections before the task goes back to the planner, once. */
 export const MAX_REJECTIONS = 3;
-/** Times the planners answer a change request before the owner is asked. */
+/** Times the planner answers a change request before the owner is asked. */
 export const MAX_CHANGE_REQUESTS = 3;
 
 export interface Shipped {
@@ -41,7 +46,7 @@ export interface StepContext {
 
 /** Everything a finished task's PR is written from. */
 export interface Built {
-  plan: JudgedPlan;
+  plan: Plan;
   work: Work;
   review: Review;
 }
@@ -58,25 +63,23 @@ export interface Helpers {
   ): Promise<z.infer<T>>;
   /** Throws Failed if main itself does not install and check green. */
   baseline(): Promise<void>;
-  plan(role: "plannerA" | "plannerB", extra: readonly Input[]): Promise<Plan>;
-  judge(
-    plans: readonly [Plan, Plan],
-    extra: readonly Input[],
-    context: StepContext,
-  ): Promise<JudgedPlan>;
+  /** The planner writes the plan and lands its specs, contracts and stubs. */
+  plan(extra: readonly Input[], context: StepContext): Promise<Plan>;
+  /** A second model family reads the landed plan once; it changes nothing. */
+  critique(plan: Plan): Promise<Critique>;
   planGates(startSha: string): Promise<GateResult>;
   /** Waits for the owner's OK on the nth plan of this attempt. */
-  ownerApproval(plan: JudgedPlan, version: number): void;
+  ownerApproval(plan: Plan, version: number): void;
   /** Marks the plan's specs approved; returns the commit they are locked at. */
-  lockSpecs(plan: JudgedPlan): Promise<string>;
+  lockSpecs(plan: Plan): Promise<string>;
   implement(
-    plan: JudgedPlan,
+    plan: Plan,
     feedback: readonly Input[],
     context: StepContext,
   ): Promise<Work>;
   gates(lockedAt: string): Promise<GateResult>;
   /** `previous` is the review of an earlier version, after a fix. */
-  review(plan: JudgedPlan, work: Work, previous?: Review): Promise<Review>;
+  review(plan: Plan, work: Work, previous?: Review): Promise<Review>;
   /** The findings that must be fixed: sure enough, and blocking. */
   blockers(review: Review): Review["findings"];
   sync(context: StepContext): Promise<Sync>;
@@ -111,7 +114,7 @@ export async function runFlow(f: Helpers): Promise<Shipped> {
     if (built.status === "approved") {
       return f.step("ship", ShippedSchema, () => f.ship({ plan, ...built }));
     }
-    // Back to the planners: once after the last rejection, and a few times
+    // Back to the planner: once after the last rejection, and a few times
     // for lines of the plan that turned out wrong.
     if (built.status === "rejected") {
       if (rejected) {
@@ -136,33 +139,49 @@ async function makePlan(
   f: Helpers,
   version: string,
   extra: readonly Input[],
-): Promise<JudgedPlan> {
-  // Side by side, and neither sees the other's. Both end before either's
-  // failure is thrown, so no agent is left running.
-  const [a, b] = await Promise.allSettled([
-    f.step(`${version} plan A`, PlanSchema, () => f.plan("plannerA", extra)),
-    f.step(`${version} plan B`, PlanSchema, () => f.plan("plannerB", extra)),
-  ]);
-  if (a.status === "rejected") throw a.reason;
-  if (b.status === "rejected") throw b.reason;
+): Promise<Plan> {
+  const draft = await landPlan(f, `${version} plan`, extra, 0);
+  // One read by the critic, one revision, no loop: the planner has the last
+  // word on each finding, and says why in its answers.
+  const critique = await f.step(`${version} critique`, CritiqueSchema, () =>
+    f.critique(draft),
+  );
+  if (critique.findings.length === 0) return draft;
+  return landPlan(
+    f,
+    `${version} revise`,
+    [
+      ...extra,
+      { label: "your plan before the critique", text: draft.plan },
+      {
+        label: "the plan critic's findings",
+        text: JSON.stringify(critique.findings, null, 2),
+      },
+    ],
+    critique.findings.length,
+  );
+}
 
+/** Planner turns until the plan is landed and its gates are green. */
+async function landPlan(
+  f: Helpers,
+  name: string,
+  extra: readonly Input[],
+  findings: number,
+): Promise<Plan> {
   const stall = new StallRule();
   let problems: Input[] = [];
   // The gates check everything since the first turn began.
   let from: string | undefined;
   for (let turn = 1; ; turn++) {
-    const key = `${version} judge ${String(turn)}`;
+    const key = `${name} ${String(turn)}`;
     const plan = await f.step(
       key,
-      JudgedPlanSchema.extend({ startSha: z.string() }),
-      async (context) => {
-        const judged = await f.judge(
-          [a.value, b.value],
-          [...extra, ...problems],
-          context,
-        );
-        return { ...judged, startSha: context.startSha };
-      },
+      PlanSchema.extend({ startSha: z.string() }),
+      async (context) => ({
+        ...(await f.plan([...extra, ...problems], context)),
+        startSha: context.startSha,
+      }),
     );
     const since = (from ??= plan.startSha);
     if (plan.status === "blocked") {
@@ -173,10 +192,36 @@ async function makePlan(
     const gates = await f.step(`${key} gates`, GateResultSchema, () =>
       f.planGates(since),
     );
-    if (gates.failures.length === 0) return plan;
-    stall.record(gates);
-    problems = failed(gates);
+    const failures = [...gates.failures, ...shape(plan, findings)];
+    if (failures.length === 0) return plan;
+    stall.record({ failures });
+    problems = failed({ failures });
   }
+}
+
+/** What the plan's JSON must hold, beyond its schema. */
+export function shape(plan: Plan, findings: number): GateResult["failures"] {
+  const failures: GateResult["failures"] = [];
+  const bare = plan.requirements
+    .filter((requirement) => requirement.kills.length === 0)
+    .map((requirement) => requirement.id);
+  if (bare.length > 0) {
+    failures.push(
+      failure(
+        "kills",
+        `Every requirement names at least one wrong implementation its tests must fail. None for: ${bare.join(", ")}`,
+      ),
+    );
+  }
+  if (plan.criticAnswers.length < findings) {
+    failures.push(
+      failure(
+        "critic answers",
+        `The critic made ${String(findings)} findings; criticAnswers has ${String(plan.criticAnswers.length)}. Answer each one, in order, as fixed or rejected with why.`,
+      ),
+    );
+  }
+  return failures;
 }
 
 type BuildEnd =
@@ -186,7 +231,7 @@ type BuildEnd =
 async function build(
   f: Helpers,
   version: string,
-  plan: JudgedPlan,
+  plan: Plan,
 ): Promise<BuildEnd> {
   let lockedAt = await f.step(`${version} lock specs`, z.string(), () =>
     f.lockSpecs(plan),

@@ -6,7 +6,7 @@ doing the work in between. Used after the cutover (#78); until then it runs
 in `dry-run` mode.
 
 ```
-plan x2 -> judge -> (owner's OK) -> implement -> gates -> review -> ship
+plan -> critique -> revise -> (owner's OK) -> implement -> gates -> review -> ship
 ```
 
 [`src/flow.ts`](src/flow.ts) is that line, with its loops and limits, on one
@@ -26,16 +26,28 @@ page. Read it first.
 
 ## Models
 
-The planners, the judge and the implementer are Claude agents (the Agent
-SDK). The reviewer runs on OpenAI's GPT-6.2 Sol through the Codex CLI
-([`src/codex.ts`](src/codex.ts)), read-only, as v1's agent review does: a
-different model family checks what the Claude agents wrote, so it does not
-share their blind spots. Codex is pinned in this package's dependencies
+The planner (Opus) and the implementer (Sonnet) are Claude agents (the
+Agent SDK). The critic and the reviewer run on OpenAI's GPT-6.2 Sol through
+the Codex CLI ([`src/codex.ts`](src/codex.ts)), read-only, as v1's agent
+review does: a different model family checks what the Claude agents wrote,
+so it does not share their blind spots. Codex is pinned in this package's dependencies
 (`FACTORY_CODEX` names another), and reaches the model only through the
 broker's `/openai` proxy, with the agents' token as its key.
 
+One planner writes the plan and lands its specs, contracts and stubs. Every
+requirement has a Kills line: the wrong implementations its tests must fail.
+The critic reads the landed plan once, before any code exists, and the
+planner answers each finding once, as fixed or rejected with why. There is
+no second critique. The answers go in the PR. (A second planner and a judge
+that merged the two plans were dropped after shadow mode, #77 and #103:
+they were about half the cost and caught nothing the reviewer missed.)
+
 After a fix, the next review gets the review that sent the work back, and
 checks the whole diff and each of its blockers again.
+
+Every critic finding and reviewer blocker is also written to
+`$FACTORY_STATE_DIR/findings.jsonl`, one JSON line each. The owner promotes
+general ones into `.agents/v2/skills/plan/LESSONS.md` through a `spec/` PR.
 
 ## Modes
 
@@ -59,7 +71,7 @@ it is:
 - **blocked:** a limit was reached or progress stalled. The work is pushed to
   `wip/<issue>`, the reason is on the issue, and the label is `needs-human`.
   The owner's `resume` label starts a new attempt, with a fresh budget and time
-  window and the owner's comments as planner input. At `autonomy:ask` it also
+  window and the owner's comments as the planner's input. At `autonomy:ask` it also
   means "plan ready": `resume` approves the plan and the same attempt goes on.
 - **failed:** more resources cannot help: main does not install or check
   green, or the owner said `stop`.
@@ -67,7 +79,7 @@ it is:
 | Limit                                                | Where                                  |
 | ---------------------------------------------------- | -------------------------------------- |
 | 3 review rejections, then one new plan, then blocked | `flow.ts`                              |
-| 3 change requests answered by the planners           | `flow.ts`                              |
+| 3 change requests answered by the planner            | `flow.ts`                              |
 | The same check failing the same way 3 times running  | `gates.ts`, `StallRule`                |
 | Time, spend and tokens per attempt                   | `config.ts`; labels `time:`, `budget:` |
 | A transient failure: 3 more tries, waits doubling    | `errors.ts`, `withRetries`             |
@@ -79,7 +91,7 @@ Time counts only while the box is awake.
 Every step stores its result. A new worker first kills what the old one left
 (process groups, containers, leases, tickets), puts its tasks back in the
 queue and runs the flow from the top: finished steps return their stored
-result, and the step that was cut off runs again. The judge starts it over
+result, and the step that was cut off runs again. The planner starts it over
 from a clean worktree; the implementer goes on from its commits.
 
 Every write for a running task names the lease it holds. Leases carry a token

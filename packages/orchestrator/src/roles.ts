@@ -4,21 +4,20 @@
 import { matchesGlob, relative, resolve } from "node:path";
 import type { Role } from "./config.ts";
 
-/** Plans live here: plans/issue-<n>.md. Only the judge writes them. */
+/** Plans live here: plans/issue-<n>.md. Only the planner writes them. */
 const PLANS = "plans/**";
 export const planPathOf = (issue: number) => `plans/issue-${String(issue)}.md`;
 
 const READ = ["Read", "Grep", "Glob"];
 
 export const TOOLS: Record<Role, string[]> = {
-  plannerA: READ,
-  plannerB: READ,
-  judge: [...READ, "Bash", "Edit", "Write"],
+  planner: [...READ, "Bash", "Edit", "Write"],
+  critic: [...READ, "Bash"],
   implementer: [...READ, "Bash", "Edit", "Write"],
   reviewer: [...READ, "Bash"],
 };
 
-const JUDGE_OWNS = ["specs/**", "packages/contracts/**", PLANS];
+const PLANNER_OWNS = ["specs/**", "packages/contracts/**", PLANS];
 /** The implementer owns every test, also beside a locked contract. */
 const CONTRACT_TESTS = ["packages/contracts/**/*.test.ts"];
 
@@ -31,12 +30,11 @@ export function mayChange(
   const matches = (globs: readonly string[]) =>
     globs.some((glob) => matchesGlob(file, glob));
   switch (role) {
-    case "judge":
-      return matches(JUDGE_OWNS) || !matches(locked);
+    case "planner":
+      return matches(PLANNER_OWNS) || !matches(locked);
     case "implementer":
       return matches(CONTRACT_TESTS) || !matches([PLANS, ...locked]);
-    case "plannerA":
-    case "plannerB":
+    case "critic":
     case "reviewer":
       return false;
   }
@@ -65,10 +63,10 @@ export function refuseTool(
 ): string | undefined {
   if (tool === "Bash") {
     const command = text(input["command"]).trim();
-    if (role === "reviewer") {
+    if (role === "reviewer" || role === "critic") {
       return READ_ONLY_GIT.test(command) && !GIT_ESCAPES.test(command)
         ? undefined
-        : "The reviewer may only run one plain read-only git command at a time (git diff, log, show, status, blame).";
+        : `The ${role} may only run one plain read-only git command at a time (git diff, log, show, status, blame).`;
     }
     if (/\bgit\b[^;&|\n]*\bpush\b/.test(command)) {
       return "The orchestrator does every push.";

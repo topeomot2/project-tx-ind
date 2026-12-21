@@ -20,9 +20,8 @@ describe("prompts", () => {
   };
 
   it.each([
-    ["plannerA", "Planner A", false],
-    ["plannerB", "Planner B", false],
-    ["judge", "Judge", true],
+    ["planner", "Planner", true],
+    ["critic", "Critic", false],
     ["implementer", "Implementer", true],
     ["reviewer", "Reviewer", false],
   ] as const)(
@@ -42,9 +41,9 @@ describe("prompts", () => {
     },
   );
 
-  it("tells the judge's schema from the planners'", () => {
-    expect(buildPrompt(REPO_ROOT, "judge", input).schema).not.toEqual(
-      buildPrompt(REPO_ROOT, "plannerA", input).schema,
+  it("tells the critic's schema from the planner's", () => {
+    expect(buildPrompt(REPO_ROOT, "critic", input).schema).not.toEqual(
+      buildPrompt(REPO_ROOT, "planner", input).schema,
     );
   });
 });

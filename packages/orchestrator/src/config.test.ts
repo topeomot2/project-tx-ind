@@ -21,9 +21,10 @@ describe("factory.json", () => {
       minutes: 120,
       budgetUsd: 25,
     });
-    // The reviewer is another model family than the agents that write.
+    // The checkers are another model family than the agents that write.
     expect(settings.models.reviewer).toBe("gpt-6.2-sol");
-    expect(settings.models.judge).toBe("claude-opus-5-5");
+    expect(settings.models.critic).toBe("gpt-6.2-sol");
+    expect(settings.models.planner).toBe("claude-opus-5-5");
     expect(settings.maxTasks).toBeUndefined();
     expect(settings.maxHeavy).toBeUndefined();
   });
@@ -39,12 +40,18 @@ describe("factory.json", () => {
     expect(() => parseFactory(manifest({ maxTasks: 0 }))).toThrow();
   });
 
-  it("keeps the planners apart, and the reviewer from the implementer", () => {
+  it("keeps the critic from the planner, and the reviewer from the implementer", () => {
     const same = (a: string, b: string) => () =>
       parseFactory(manifest({ models: { [a]: "m", [b]: "m" } }));
-    expect(same("plannerA", "plannerB")).toThrow("two planners");
+    expect(same("planner", "critic")).toThrow("critic and planner");
     expect(same("implementer", "reviewer")).toThrow("reviewer and implementer");
-    expect(same("judge", "reviewer")).not.toThrow();
+    expect(same("planner", "reviewer")).not.toThrow();
+  });
+
+  it("refuses the old two-planner settings", () => {
+    expect(() =>
+      parseFactory(manifest({ models: { plannerB: "claude-sonnet-5-5" } })),
+    ).toThrow("plannerB");
   });
 });
 

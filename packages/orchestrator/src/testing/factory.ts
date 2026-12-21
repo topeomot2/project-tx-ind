@@ -38,9 +38,11 @@ if [ -f "$home/fail/$1" ]; then cat "$home/fail/$1"; exit 1; fi
 const MANIFEST = {
   locked: { hard: ["docs/**", "specs/**"], light: [] },
   review: { minBlockerConfidence: 0.8 },
-  // The fake sessions answer every role; codex.test.ts covers the reviewer
-  // on OpenAI's model.
-  orchestrator: { models: { reviewer: "claude-opus-5-5" } },
+  // The fake sessions answer every role; codex.test.ts covers the roles on
+  // OpenAI's model.
+  orchestrator: {
+    models: { critic: "claude-sonnet-5-5", reviewer: "claude-opus-5-5" },
+  },
 };
 
 export const SPEC = `---

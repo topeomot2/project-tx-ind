@@ -85,14 +85,14 @@ describe("an agent session", () => {
   });
 
   it("gets only its role's tools, its budget and no settings from disk", async () => {
-    await runAgent(session([result({})]), run({ role: "plannerA" }));
+    await runAgent(session([result({})]), run({ role: "critic" }));
     expect(given).toMatchObject({
       cwd: "/work",
       model: "model-x",
       effort: "medium",
       maxBudgetUsd: 4,
-      tools: ["Read", "Grep", "Glob"],
-      allowedTools: ["Read", "Grep", "Glob"],
+      tools: ["Read", "Grep", "Glob", "Bash"],
+      allowedTools: ["Read", "Grep", "Glob", "Bash"],
       permissionMode: "dontAsk",
       settingSources: [],
       verbatimPrompts: true,

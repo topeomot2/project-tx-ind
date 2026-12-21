@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
-  JudgedPlanSchema,
+  CritiqueSchema,
   PlanSchema,
   ReviewSchema,
   WorkSchema,
@@ -54,8 +54,8 @@ function shapeOf(schema: unknown): Shape {
 
 describe("the reply schemas", () => {
   it.each([
-    ["plan/planner.schema.json", PlanSchema],
-    ["plan/judge.schema.json", JudgedPlanSchema],
+    ["plan/output.schema.json", PlanSchema],
+    ["critique/output.schema.json", CritiqueSchema],
     ["implement/output.schema.json", WorkSchema],
     ["review/output.schema.json", ReviewSchema],
   ])("%s", (file, schema) => {

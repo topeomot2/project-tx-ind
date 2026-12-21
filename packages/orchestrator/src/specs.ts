@@ -1,4 +1,4 @@
-// Records the owner's approval in the specs the judge wrote. The owner
+// Records the owner's approval in the specs the planner wrote. The owner
 // approved the issue; agents may not mark a spec approved, so code does it.
 
 /**

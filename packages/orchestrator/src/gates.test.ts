@@ -71,7 +71,7 @@ describe("the gates on a plan", () => {
   const plan = { startSha: "s", planPath: "plans/issue-7.md" };
   const committed = { "HEAD:plans/issue-7.md": "1" };
 
-  it("pass when the judge kept to its own files", async () => {
+  it("pass when the planner kept to its own files", async () => {
     const { tools, ran } = scene({
       changed: ["plans/issue-7.md", "specs/product/a.md"],
       blobs: committed,

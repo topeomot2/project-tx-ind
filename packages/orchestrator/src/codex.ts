@@ -1,6 +1,6 @@
 // Runs one agent session through the Codex CLI (`codex exec`), for a role
-// whose model is OpenAI's: the reviewer, so that a different model family
-// checks what the Claude agents wrote, as v1's review does. The calls go
+// whose model is OpenAI's: the critic and the reviewer, so that a different
+// model family checks what the Claude agents wrote, as v1's review does. The calls go
 // through the broker's /openai proxy, which holds the key.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -78,7 +78,7 @@ export function codexArgs(run: CodexRun, schemaFile: string): string[] {
     "--skip-git-repo-check",
     "--model",
     run.model,
-    // The reviewer reads and runs read-only commands; it never writes.
+    // The critic and reviewer read and run read-only commands; they never write.
     "--sandbox",
     "read-only",
     "--output-schema",

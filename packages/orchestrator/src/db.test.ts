@@ -192,7 +192,7 @@ describe("leases", () => {
 describe("steps", () => {
   it("keeps where a step began and, once it ends, its result", () => {
     const held = lease("task:1");
-    const key = { issue: 1, attempt: 1, key: "v1 judge 1" };
+    const key = { issue: 1, attempt: 1, key: "v1 plan 1" };
     expect(db.step(1, 1, key.key)).toBeUndefined();
     db.startStep(held, { ...key, startSha: "abc" });
     expect(db.step(1, 1, key.key)).toEqual({
@@ -207,7 +207,7 @@ describe("steps", () => {
 
 describe("what agents cost", () => {
   const run = (attempt: number) =>
-    db.startAgent({ issue: 1, attempt, role: "judge", model: "m" });
+    db.startAgent({ issue: 1, attempt, role: "planner", model: "m" });
 
   it("adds up per attempt, with the estimate until the real cost is in", () => {
     expect(db.spent(1, 1)).toEqual({ usd: 0, tokens: 0 });
