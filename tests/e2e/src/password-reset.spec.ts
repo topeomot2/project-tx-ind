@@ -208,3 +208,30 @@ test("RESET-5: the new password must follow the password rules", async ({
   expect(withOld.status()).toBe(200);
   expect(valid.status()).toBe(204);
 });
+
+test("RESET-6: a reset sends a 'password changed' email", async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await registerVerified(request, email);
+  const token = await resetToken(request, email);
+  const baseline = (await emailsTo(request, email)).length;
+
+  const response = await confirmReset(request, token, newPassword);
+  const afterConfirm = await emailsTo(request, email);
+  const again = await confirmReset(request, token, "another valid password");
+  await settle(request);
+
+  expect(response.status()).toBe(204);
+  expect(afterConfirm).toHaveLength(baseline + 1);
+  const notice = afterConfirm.at(-1);
+  expect(notice?.subject).toBe("Your password was changed");
+  expect(notice?.text).not.toContain("http");
+  expect(notice?.text).not.toContain(token);
+  expect(again.status()).toBe(400);
+  expect(await errorCode(again)).toBe("invalid_token");
+  for (let sample = 0; sample < 8; sample += 1) {
+    expect(await emailsTo(request, email)).toHaveLength(baseline + 1);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+});
