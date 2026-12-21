@@ -523,4 +523,35 @@ test("USER-19: a name or About Me with a null character is refused", async ({
   expect((await meUser(request, token)).name).toBe("Ada Lovelace");
 });
 
-test.fixme("USER-20: five wrong passwords hold an email back", () => undefined);
+test("USER-20: five wrong passwords hold an email back", async ({
+  request,
+}) => {
+  const adaEmail = freshEmail();
+  const graceEmail = freshEmail();
+  await register(request, adaEmail);
+  await register(request, graceEmail);
+  const wrong = "not the password";
+
+  const adaResponses = [
+    await logIn(request, adaEmail, wrong),
+    await logIn(request, adaEmail, wrong),
+    await logIn(request, adaEmail, wrong),
+    await logIn(request, adaEmail, wrong),
+    await logIn(request, adaEmail.toUpperCase(), wrong),
+    await logIn(request, adaEmail.toUpperCase(), password),
+  ];
+  const grace = await logIn(request, graceEmail, password);
+
+  const bodies: unknown[] = [];
+  for (const response of adaResponses) {
+    expect(response.status()).toBe(401);
+    const body: unknown = await response.json();
+    expect(ApiErrorSchema.parse(body).code).toBe("invalid_credentials");
+    bodies.push(body);
+  }
+  for (const body of bodies) {
+    expect(body).toEqual(bodies[0]);
+  }
+  expect(grace.status()).toBe(200);
+  SessionSchema.parse(await grace.json());
+});
