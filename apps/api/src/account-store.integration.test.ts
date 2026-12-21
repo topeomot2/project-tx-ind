@@ -455,4 +455,111 @@ describe("Postgres account store", () => {
     expect(stored.filter(Boolean)).toHaveLength(4);
     expect(taken).toEqual(stored);
   });
+
+  it("STORE-19: login failures are counted after a time, by email", async () => {
+    await expectFailuresCountedByEmail(store, "store19");
+  });
+
+  it("STORE-20: clearing removes one email's failures only", async () => {
+    await expectClearingOneEmailOnly(store, "store20");
+  });
+
+  it("STORE-21: migrate creates the login failures table", async () => {
+    const emptyUrl = await freshDatabase("store21_empty");
+    const olderUrl = await freshDatabase("store21_older");
+    // The older users table STORE-14 upgrades.
+    const older = postgres(olderUrl, { max: 1, onnotice: () => undefined });
+    await older`
+      create table users (
+        id uuid primary key default gen_random_uuid(),
+        name text not null,
+        email text not null unique,
+        password_hash text not null,
+        token_version integer not null default 0
+      )
+    `;
+    await older.end({ timeout: 5 });
+    const columns: string[][] = [];
+
+    for (const [name, url] of [
+      ["store21_empty", emptyUrl],
+      ["store21_older", olderUrl],
+    ] as const) {
+      const migrated = createPostgresAccountStore(url);
+      try {
+        await migrated.migrate();
+        const sql = postgres(url, { max: 1, onnotice: () => undefined });
+        const rows = await sql<{ column_name: string }[]>`
+          select column_name from information_schema.columns
+          where table_name = 'login_failures'
+          order by column_name
+        `;
+        await sql.end({ timeout: 5 });
+        columns.push(rows.map((row) => row.column_name));
+        await expectFailuresCountedByEmail(migrated, name);
+        await expectClearingOneEmailOnly(migrated, name);
+      } finally {
+        await migrated.close();
+        await dropDatabase(name);
+      }
+    }
+
+    expect(columns).toEqual([
+      ["at", "email"],
+      ["at", "email"],
+    ]);
+  });
 });
+
+/**
+ * STORE-19 against any migrated store. `prefix` keeps the emails apart
+ * from other tests that share the database.
+ */
+async function expectFailuresCountedByEmail(
+  store: PostgresAccountStore,
+  prefix: string,
+) {
+  const a = `${prefix}-a@example.com`;
+  const b = `${prefix}-b@example.com`;
+  const c = `${prefix}-c@example.com`;
+  await store.insertLoginFailure(a, new Date("2026-12-21T12:00:00.000Z"));
+  await store.insertLoginFailure(a, new Date("2026-12-21T12:10:00.000Z"));
+  await store.insertLoginFailure(a, new Date("2026-12-21T12:20:00.000Z"));
+  await store.insertLoginFailure(b, new Date("2026-12-21T12:20:00.000Z"));
+
+  const atSince = await store.countLoginFailures(
+    a,
+    new Date("2026-12-21T12:10:00.000Z"),
+  );
+  const justBefore = await store.countLoginFailures(
+    a,
+    new Date("2026-12-21T12:09:59.999Z"),
+  );
+  const none = await store.countLoginFailures(
+    c,
+    new Date("2026-12-21T12:00:00.000Z"),
+  );
+
+  expect([atSince, justBefore, none]).toEqual([1, 2, 0]);
+}
+
+/** STORE-20 against any migrated store. */
+async function expectClearingOneEmailOnly(
+  store: PostgresAccountStore,
+  prefix: string,
+) {
+  const a = `${prefix}-clear-a@example.com`;
+  const b = `${prefix}-clear-b@example.com`;
+  const at = new Date("2026-12-21T12:00:00.000Z");
+  const longBefore = new Date("2000-01-01T00:00:00.000Z");
+  await store.insertLoginFailure(a, at);
+  await store.insertLoginFailure(a, at);
+  await store.insertLoginFailure(b, at);
+  await store.insertLoginFailure(b, at);
+
+  await store.clearLoginFailures(a);
+  const left = await store.countLoginFailures(a, longBefore);
+  const kept = await store.countLoginFailures(b, longBefore);
+
+  expect([left, kept]).toEqual([0, 2]);
+}

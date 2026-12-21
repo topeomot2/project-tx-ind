@@ -466,3 +466,123 @@ describe("accounts and the name", () => {
     expect(stored?.name).toBe("Ada Lovelace");
   });
 });
+
+describe("accounts and failed log ins", () => {
+  const wrong = "not the password";
+  const grace = {
+    name: "Grace Hopper",
+    email: "grace@example.com",
+    password: "compilers all the way",
+  };
+
+  it("ACC-25: five wrong passwords refuse the right one", async () => {
+    const clock = { now: new Date("2026-12-21T12:00:00.000Z") };
+    const verified: string[] = [];
+    const accounts = createAccounts({
+      store: fakeAccountStore({ verifyOnInsert: true }),
+      now: () => clock.now,
+      jwtSecret: secret,
+      passwords: {
+        hashPassword: testPasswords.hashPassword,
+        verifyPassword: (password, hash) => {
+          verified.push(password);
+          return testPasswords.verifyPassword(password, hash);
+        },
+      },
+    });
+    await accounts.register(ada);
+
+    const results = [];
+    for (let i = 0; i < 5; i += 1) {
+      results.push(await accounts.logIn({ ...ada, password: wrong }));
+    }
+    results.push(await accounts.logIn(ada));
+
+    expect(results).toEqual(
+      Array.from({ length: 6 }, () => ({
+        ok: false,
+        code: "invalid_credentials",
+      })),
+    );
+    expect(verified).toEqual([wrong, wrong, wrong, wrong, wrong]);
+  });
+
+  it("ACC-26: a failure stops counting after 15 minutes", async () => {
+    const { accounts, clock } = setup("2026-12-21T12:00:00.000Z");
+    await accounts.register(ada);
+    await accounts.logIn({ ...ada, password: wrong });
+    clock.now = new Date("2026-12-21T12:05:00.000Z");
+    for (let i = 0; i < 4; i += 1) {
+      await accounts.logIn({ ...ada, password: wrong });
+    }
+
+    clock.now = new Date("2026-12-21T12:14:59.999Z");
+    const before = await accounts.logIn(ada);
+    clock.now = new Date("2026-12-21T12:15:00.000Z");
+    const after = await accounts.logIn(ada);
+
+    expect(before).toEqual({ ok: false, code: "invalid_credentials" });
+    expect(after.ok).toBe(true);
+    SessionSchema.parse(after.ok ? after.value : undefined);
+  });
+
+  it("ACC-27: failures count by email, for any case and for an email with no account", async () => {
+    const { accounts, store } = setup("2026-12-21T12:00:00.000Z");
+    await accounts.register(ada);
+    await accounts.register(grace);
+    for (let i = 0; i < 5; i += 1) {
+      await accounts.logIn({ email: "ADA@Example.com", password: wrong });
+      await accounts.logIn({ email: "nobody@example.com", password: wrong });
+    }
+
+    const adaResult = await accounts.logIn(ada);
+    const graceResult = await accounts.logIn(grace);
+    const nobodyResult = await accounts.logIn({
+      email: "nobody@example.com",
+      password: ada.password,
+    });
+    const nobodyFailures = await store.countLoginFailures(
+      "nobody@example.com",
+      new Date("2000-01-01T00:00:00.000Z"),
+    );
+
+    expect(adaResult).toEqual({ ok: false, code: "invalid_credentials" });
+    expect(graceResult.ok).toBe(true);
+    SessionSchema.parse(graceResult.ok ? graceResult.value : undefined);
+    expect(nobodyResult).toEqual({ ok: false, code: "invalid_credentials" });
+    expect(nobodyFailures).toBe(5);
+  });
+
+  it("ACC-28: a right password clears the failures", async () => {
+    const { accounts, store } = setup("2026-12-21T12:00:00.000Z", false);
+    const registered = await accounts.register(ada);
+    await store.markEmailVerified(registered.ok ? registered.value.id : "");
+    await accounts.register(grace);
+    async function fourWrongThenRight(who: typeof ada) {
+      for (let i = 0; i < 4; i += 1) {
+        await accounts.logIn({ ...who, password: wrong });
+      }
+      return accounts.logIn(who);
+    }
+    async function fiveWrongThenRight(who: typeof ada) {
+      await accounts.logIn({ ...who, password: wrong });
+      return fourWrongThenRight(who);
+    }
+
+    const adaFirst = await fourWrongThenRight(ada);
+    const adaSecond = await fourWrongThenRight(ada);
+    const graceFirst = await fourWrongThenRight(grace);
+    const graceSecond = await fourWrongThenRight(grace);
+    // Not in ACC-28's input: shows the failures do count (ACC-25), so the
+    // answers above come from clearing them, not from never counting them.
+    const adaHeldBack = await fiveWrongThenRight(ada);
+    const graceHeldBack = await fiveWrongThenRight(grace);
+
+    expect(adaFirst.ok).toBe(true);
+    expect(adaSecond.ok).toBe(true);
+    expect(graceFirst).toEqual({ ok: false, code: "email_not_verified" });
+    expect(graceSecond).toEqual({ ok: false, code: "email_not_verified" });
+    expect(adaHeldBack).toEqual({ ok: false, code: "invalid_credentials" });
+    expect(graceHeldBack).toEqual({ ok: false, code: "invalid_credentials" });
+  });
+});

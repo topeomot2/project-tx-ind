@@ -162,5 +162,18 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     async setName(userId, name) {
       await sql`update users set name = ${name} where id = ${userId}`;
     },
+    async insertLoginFailure(email, at) {
+      await sql`insert into login_failures (email, at) values (${email}, ${at})`;
+    },
+    async countLoginFailures(email, since) {
+      const [row] = await sql<{ count: number }[]>`
+        select count(*)::int as count from login_failures
+        where email = ${email} and at > ${since}
+      `;
+      return row?.count ?? 0;
+    },
+    async clearLoginFailures(email) {
+      await sql`delete from login_failures where email = ${email}`;
+    },
   };
 }

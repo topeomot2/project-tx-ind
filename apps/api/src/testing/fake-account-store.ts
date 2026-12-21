@@ -21,6 +21,7 @@ export function fakeAccountStore({
   const verifications = new Map<string, { userId: string; expiresAt: Date }>();
   const aboutMes = new Map<string, string>();
   const received: unknown[] = [];
+  const loginFailures: { email: string; at: Date }[] = [];
 
   function update(userId: string, change: Partial<StoredUser>) {
     const found = users.get(userId);
@@ -117,6 +118,26 @@ export function fakeAccountStore({
     async setName(userId, name) {
       received.push(userId, name);
       await update(userId, { name });
+    },
+    insertLoginFailure(email, at) {
+      received.push(email, at);
+      loginFailures.push({ email, at });
+      return Promise.resolve();
+    },
+    countLoginFailures(email, since) {
+      received.push(email, since);
+      return Promise.resolve(
+        loginFailures.filter(
+          (failure) =>
+            failure.email === email && failure.at.getTime() > since.getTime(),
+        ).length,
+      );
+    },
+    clearLoginFailures(email) {
+      received.push(email);
+      const kept = loginFailures.filter((failure) => failure.email !== email);
+      loginFailures.splice(0, loginFailures.length, ...kept);
+      return Promise.resolve();
     },
   };
 }
