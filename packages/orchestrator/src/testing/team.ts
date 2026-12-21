@@ -1,8 +1,8 @@
-// Agents that do a small task properly: the judge commits a plan and a spec,
+// Agents that do a small task properly: the planner commits a plan and a spec,
 // the implementer commits code, the others read.
 import { execFileSync } from "node:child_process";
 import type { Session } from "./agents.ts";
-import { judged, plan, review, work } from "./agents.ts";
+import { critique, plan, review, work } from "./agents.ts";
 import { SPEC } from "./factory.ts";
 import { write } from "./repo.ts";
 
@@ -23,13 +23,12 @@ export function commit(
 
 export function team(session: Session): unknown {
   switch (session.role) {
-    case "plannerA":
-    case "plannerB":
-      return plan();
-    case "judge":
+    case "critic":
+      return critique();
+    case "planner":
       commit(session, "specs/product/accounts.md", SPEC);
       commit(session, "plans/issue-7.md", "# The plan\n");
-      return judged({
+      return plan({
         files: ["plans/issue-7.md", "specs/product/accounts.md"],
       });
     case "implementer":

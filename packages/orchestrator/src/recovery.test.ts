@@ -72,12 +72,12 @@ describe("a worker that is killed in the middle", () => {
     expect(cleaned[0]).toBe("");
   });
 
-  it("starts an interrupted judge over from a clean worktree", async () => {
+  it("starts an interrupted planner over from a clean worktree", async () => {
     const { repo, roles, tree, agents } = setup();
     const deps = createDeps(
       repo.root,
       agents({
-        judge: async (session) => {
+        planner: async (session) => {
           commit(session, "plans/half.md", "half a plan\n");
           stop.abort(new Shutdown());
           return hang(session);
@@ -94,6 +94,7 @@ describe("a worker that is killed in the middle", () => {
     await work({ ...deps, query: agents() }, never);
     expect(deps.db.task(7)?.state).toBe("done");
     expect(existsSync(join(tree, "plans/half.md"))).toBe(false);
-    expect(roles.filter((role) => role === "plannerA")).toHaveLength(1);
+    expect(roles.filter((role) => role === "planner")).toHaveLength(2);
+    expect(roles.filter((role) => role === "critic")).toHaveLength(1);
   });
 });

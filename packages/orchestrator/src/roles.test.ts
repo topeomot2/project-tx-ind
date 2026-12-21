@@ -7,19 +7,19 @@ const bash = (command: string, more = {}) => ({ command, ...more });
 
 describe("what each role may change", () => {
   it.each([
-    ["judge", "specs/product/accounts.md", true],
-    ["judge", "packages/contracts/src/a.ts", true],
-    ["judge", planPathOf(7), true],
-    ["judge", "apps/api/src/a.ts", true],
-    ["judge", "docs/rules/testing.md", false],
+    ["planner", "specs/product/accounts.md", true],
+    ["planner", "packages/contracts/src/a.ts", true],
+    ["planner", planPathOf(7), true],
+    ["planner", "apps/api/src/a.ts", true],
+    ["planner", "docs/rules/testing.md", false],
     ["implementer", "apps/api/src/a.ts", true],
     ["implementer", planPathOf(7), false],
     ["implementer", "specs/product/accounts.md", false],
     ["implementer", "packages/contracts/src/a.ts", false],
     ["implementer", "packages/contracts/src/a.test.ts", true],
     ["implementer", "docs/rules/testing.md", false],
-    ["plannerA", "apps/api/src/a.ts", false],
-    ["plannerB", "apps/api/src/a.ts", false],
+    ["critic", "apps/api/src/a.ts", false],
+    ["critic", planPathOf(7), false],
     ["reviewer", "apps/api/src/a.ts", false],
   ] as const)("%s and %s: %s", (role, file, allowed) => {
     expect(mayChange(role, file, locked)).toBe(allowed);
@@ -43,7 +43,7 @@ describe("tool calls", () => {
   it.each(["/etc/passwd", "../other/a.ts", "/work/tree/../../x", ".."])(
     "keeps every role inside its worktree: %s",
     (path) => {
-      for (const role of ["plannerA", "judge", "reviewer"] as const) {
+      for (const role of ["planner", "critic", "reviewer"] as const) {
         expect(refuseTool(role, "Read", { file_path: path }, where)).toContain(
           "outside",
         );
@@ -54,7 +54,7 @@ describe("tool calls", () => {
 
   it("lets every role read inside it, and search with no path", () => {
     expect(
-      refuseTool("plannerA", "Read", { file_path: "docs/a.md" }, where),
+      refuseTool("critic", "Read", { file_path: "docs/a.md" }, where),
     ).toBeUndefined();
     expect(refuseTool("reviewer", "Grep", { pattern: "x" }, where)).toBe(
       undefined,

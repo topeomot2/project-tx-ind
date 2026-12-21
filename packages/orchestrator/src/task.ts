@@ -16,6 +16,7 @@ import {
   withRetries,
 } from "./errors.ts";
 import { childEnv, createExec } from "./exec.ts";
+import { logFindings } from "./findings.ts";
 import type { Helpers, Shipped, StepContext } from "./flow.ts";
 import { planGates, workGates, type GateTools, type Pnpm } from "./gates.ts";
 import type { Processes } from "./processes.ts";
@@ -24,7 +25,7 @@ import type { HeavyQueue } from "./queue.ts";
 import type { Redact } from "./redact.ts";
 import { planPathOf } from "./roles.ts";
 import {
-  JudgedPlanSchema,
+  CritiqueSchema,
   PlanSchema,
   ReviewSchema,
   WorkSchema,
@@ -125,15 +126,13 @@ export async function openTask(
     schema: T,
     facts: readonly string[],
     data: readonly Input[],
-    share = 1,
   ): Promise<z.infer<T>> {
     const model = factory.settings.models[role];
     return retry(async () => {
       const budget = db.task(issue)?.budgetUsd ?? task.budgetUsd;
       const unspent = budget - db.spent(issue, attempt).usd;
       // What the sessions running now may still spend is not ours to give.
-      const free = unspent - sum([...open.values()]);
-      const maxBudgetUsd = Math.min(free, unspent * share);
+      const maxBudgetUsd = unspent - sum([...open.values()]);
       if (maxBudgetUsd <= 0) {
         throw new Blocked(
           `the budget of $${String(budget)} is spent ($${(budget - unspent).toFixed(2)})`,
@@ -284,19 +283,34 @@ export async function openTask(
       }
     },
 
-    plan: (role, extra) =>
-      // Half the budget each: the two run at the same time.
-      agent(role, PlanSchema, facts, [issueData, ...extra], 0.5),
-
-    judge: async (plans, extra, context) => {
+    plan: async (extra, context) => {
       if (context.interrupted) await worktree.reset(context.startSha);
-      return agent("judge", JudgedPlanSchema, facts, [
-        issueData,
-        { label: "plan A", text: JSON.stringify(plans[0], null, 2) },
-        { label: "plan B", text: JSON.stringify(plans[1], null, 2) },
-        ...extra,
-      ]);
+      return agent("planner", PlanSchema, facts, [issueData, ...extra]);
     },
+
+    critique: (plan) =>
+      unchanged(async () => {
+        const critique = await agent(
+          "critic",
+          CritiqueSchema,
+          [
+            ...facts,
+            `The plan's commit: ${plan.commit} (see \`git show ${plan.commit}\`)`,
+            `Requirements: ${plan.requirements.map((x) => x.id).join(", ")}`,
+          ],
+          [
+            issueData,
+            { label: "the plan", text: JSON.stringify(plan, null, 2) },
+          ],
+        );
+        logFindings(env, {
+          issue,
+          attempt,
+          source: "critic",
+          findings: critique.findings,
+        });
+        return critique;
+      }),
 
     planGates: (startSha) => planGates(tools, { startSha, planPath }),
 
@@ -355,7 +369,7 @@ export async function openTask(
     review: (plan, work, previous) =>
       unchanged(async () => {
         const base = await worktree.mergeBase();
-        return agent(
+        const review = await agent(
           "reviewer",
           ReviewSchema,
           [
@@ -384,6 +398,15 @@ export async function openTask(
                 ]),
           ],
         );
+        logFindings(env, {
+          issue,
+          attempt,
+          source: "reviewer",
+          findings: review.findings.filter(
+            (finding) => finding.severity === "blocker",
+          ),
+        });
+        return review;
       }),
 
     blockers: (review) =>

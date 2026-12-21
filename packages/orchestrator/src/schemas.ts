@@ -12,6 +12,8 @@ export const PlanSchema = z.object({
       level: z.enum(["product", "module", "property", "integration"]),
       behaviour: z.string(),
       task: z.number().int().min(1),
+      /** Plausible wrong implementations whose tests this one must fail. */
+      kills: z.array(z.string()),
     }),
   ),
   safeguards: z.array(z.object({ rule: z.string(), reason: z.string() })),
@@ -30,26 +32,36 @@ export const PlanSchema = z.object({
       costIfWrong: z.string(),
     }),
   ),
-  blocked: z.object({ reason: z.string() }).nullable(),
-});
-export type Plan = z.infer<typeof PlanSchema>;
-
-export const JudgedPlanSchema = PlanSchema.extend({
-  divergences: z.array(
+  /** One per finding of the plan critic, in its order; empty before it. */
+  criticAnswers: z.array(
     z.object({
-      kind: z.enum(["how", "what"]),
-      topic: z.string(),
-      planA: z.string(),
-      planB: z.string(),
-      decision: z.string(),
+      finding: z.string(),
+      decision: z.enum(["fixed", "rejected"]),
       why: z.string(),
     }),
   ),
+  blocked: z.object({ reason: z.string() }).nullable(),
   planPath: z.string(),
   files: z.array(z.string()),
   commit: z.string(),
 });
-export type JudgedPlan = z.infer<typeof JudgedPlanSchema>;
+export type Plan = z.infer<typeof PlanSchema>;
+
+export const CritiqueSchema = z.object({
+  summary: z.string(),
+  findings: z.array(
+    z.object({
+      /** A requirement ID, or the plan section the finding is about. */
+      target: z.string(),
+      category: z.enum(["weak-proof", "missing", "wrong-value", "other"]),
+      problem: z.string(),
+      /** For a weak proof: a wrong implementation its tests would pass. */
+      mutant: z.string(),
+      suggestion: z.string(),
+    }),
+  ),
+});
+export type Critique = z.infer<typeof CritiqueSchema>;
 
 export const WorkSchema = z.object({
   status: z.enum(["done", "change_request", "stuck"]),

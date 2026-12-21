@@ -45,7 +45,10 @@ likeliest way a wrong change gets through.
    from the code under test, not an expected value computed the way the
    code computes it, and not an assertion that passes whatever the code
    does. Name the realistic wrong implementation it would catch; when you
-   cannot, it is a weak test.
+   cannot, it is a weak test. The plan's **Kills** lines for the
+   requirement name wrong implementations its tests must fail: a test
+   that would pass on one of them is a weak test, and so is a mutant the
+   plan missed that you can name.
 2. **Level.** The test runs at the level the plan gives: a `product`
    requirement is an E2E test, a `property` requirement a property test.
 3. **Review Focus.** Each Review Focus line has the requirement or
@@ -150,7 +153,7 @@ task, in one line with the reason. Nothing is dropped silently.
   or test must do instead, so the implementer can fix it without asking.
   When the fix needs a spec, contract or plan change, set
   `changeRequest: true`: the implementer may not change those, so the
-  orchestrator sends it to the planners.
+  orchestrator sends it to the planner.
 
 `ownerReview.needed` is `true` when the owner should look before this
 merges, with the reason. The orchestrator adds that to its own

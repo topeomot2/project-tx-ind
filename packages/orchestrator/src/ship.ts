@@ -110,7 +110,7 @@ export function pullBody(
     `## Needs your review because\n\n${list(ownerReview)}`,
     `## Requirements\n\n${list(work.requirements.map((x) => `${x.id}: ${x.tests.join(", ")}`))}`,
     `## Behaviour the issue did not pin down\n\n${list(guesses.map((x) => `${x.what} (${x.why}; if wrong: ${x.costIfWrong})`))}`,
-    `## Where the two plans differed\n\n${list(plan.divergences.map((x) => `${x.topic}: ${x.decision} (${x.why})`))}`,
+    `## What the plan critic found\n\n${list(plan.criticAnswers.map((x) => `${x.finding}: ${x.decision} (${x.why})`))}`,
     `## Safeguards\n\n${list(work.safeguards.map((x) => `${x.rule}: ${x.where}`))}`,
     `## Review\n\n${review.summary}\n\n${list(notes)}`,
     cost,

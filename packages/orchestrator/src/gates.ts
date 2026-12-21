@@ -37,7 +37,7 @@ export interface GateTools {
   locked: readonly string[];
 }
 
-/** The judge's work: only its own files, committed, and still green. */
+/** The planner's work: only its own files, committed, and still green. */
 export async function planGates(
   tools: GateTools,
   { startSha, planPath }: { startSha: string; planPath: string },
@@ -45,7 +45,7 @@ export async function planGates(
   const { worktree } = tools;
   const failures = await committed(worktree);
   const changed = await worktree.changed(startSha);
-  failures.push(...outside("judge", changed, tools.locked));
+  failures.push(...outside("planner", changed, tools.locked));
   if ((await worktree.blob("HEAD", planPath)) === undefined) {
     failures.push(failure("plan file", `${planPath} is not committed`));
   }
@@ -55,7 +55,7 @@ export async function planGates(
 
 /**
  * The implementer's work. `lockedAt` is the commit whose locked files were
- * last known good: the judge's, or a later rebase of it. The heavy checks
+ * last known good: the planner's, or a later rebase of it. The heavy checks
  * run only once the quick ones pass.
  */
 export async function workGates(
@@ -105,7 +105,7 @@ function outside(
       ];
 }
 
-/** Locked files that are neither as the judge left them nor as main has them. */
+/** Locked files that are neither as the planner left them nor as main has them. */
 async function lockedFiles(
   { worktree, locked }: GateTools,
   lockedAt: string,

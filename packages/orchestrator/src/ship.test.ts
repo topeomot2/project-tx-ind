@@ -4,7 +4,7 @@ import type { Mode } from "./config.ts";
 import { openDb, type Task } from "./db.ts";
 import { createRedactor } from "./redact.ts";
 import { costLine, createShipper, reportStop } from "./ship.ts";
-import { blocker, judged, review, work } from "./testing/agents.ts";
+import { blocker, plan, review, work } from "./testing/agents.ts";
 import { fakeBroker } from "./testing/broker.ts";
 
 const SECRET = "the-broker-token";
@@ -59,7 +59,7 @@ function shipping({
   const done = ship({
     task: newTask(autonomy).task,
     built: {
-      plan: judged({
+      plan: plan({
         rulings: [
           { kind: "what", what: "caps at 5", why: "safe", costIfWrong: "low" },
           { kind: "how", what: "uses a map", why: "x", costIfWrong: "x" },
@@ -246,7 +246,7 @@ describe("telling the owner a task stopped", () => {
     const id = db.startAgent({
       issue: 7,
       attempt: 1,
-      role: "judge",
+      role: "planner",
       model: "m",
     });
     db.endAgent(id, {

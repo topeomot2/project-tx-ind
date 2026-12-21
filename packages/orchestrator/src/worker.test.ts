@@ -9,7 +9,14 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blocker, plan, review, type Session } from "./testing/agents.ts";
+import {
+  blocker,
+  critique,
+  finding,
+  plan,
+  review,
+  type Session,
+} from "./testing/agents.ts";
 import { addTask, createDeps, pnpmCalls } from "./testing/factory.ts";
 import { write } from "./testing/repo.ts";
 import { never, setup } from "./testing/setup.ts";
@@ -27,10 +34,9 @@ describe("a dry run", () => {
       reason: "approved by the reviewer; a dry run pushes nothing",
     });
     expect(roles.toSorted()).toEqual([
+      "critic",
       "implementer",
-      "judge",
-      "plannerA",
-      "plannerB",
+      "planner",
       "reviewer",
     ]);
     expect(git("log", "--format=%s", "origin/main..HEAD").split("\n")).toEqual([
@@ -61,9 +67,9 @@ describe("a dry run", () => {
     ]);
     const runs = deps.db.agentRuns(7);
     expect(runs.every((run) => run.outcome === "ok")).toBe(true);
-    expect(deps.db.spent(7, 1)).toEqual({ usd: 1.25, tokens: 1000 });
+    expect(deps.db.spent(7, 1)).toEqual({ usd: 1, tokens: 800 });
     expect(deps.db.leases()).toEqual([]);
-    expect(readdirSync(join(repo.root, "state/transcripts"))).toHaveLength(5);
+    expect(readdirSync(join(repo.root, "state/transcripts"))).toHaveLength(4);
   });
 
   it("pushes a shadow branch from the main it started on, whatever v1 merges", async () => {
@@ -104,6 +110,50 @@ describe("a dry run", () => {
     expect(JSON.stringify(env)).not.toContain("orchestrator-token-value");
   });
 
+  it("has the planner answer the critic once, keeps what the critic changed out, and logs the findings", async () => {
+    const { repo, roles, tree, agents } = setup();
+    const plannerPrompts: string[] = [];
+    const deps = createDeps(
+      repo.root,
+      agents({
+        planner: (session) => {
+          plannerPrompts.push(session.prompt);
+          const n = plannerPrompts.length;
+          commit(session, "plans/issue-7.md", `# The plan, v${String(n)}\n`);
+          return plan({
+            criticAnswers:
+              n === 1
+                ? []
+                : [{ finding: "ACC-1", decision: "fixed", why: "sharper" }],
+          });
+        },
+        critic: (session) => {
+          commit(session, "src/sneaky.ts", "export {};\n");
+          return critique({ findings: [finding({ mutant: "always ok" })] });
+        },
+        reviewer: () =>
+          roles.filter((role) => role === "reviewer").length === 1
+            ? review({ findings: [blocker({ body: "a blocker" })] })
+            : review(),
+      }),
+    );
+    addTask(deps);
+    await work(deps, never);
+    expect(roles.slice(0, 3)).toEqual(["planner", "critic", "planner"]);
+    expect(roles.filter((role) => role === "critic")).toHaveLength(1);
+    expect(plannerPrompts[1]).toContain("the plan critic's findings");
+    expect(plannerPrompts[1]).toContain("always ok");
+    expect(existsSync(join(tree, "src/sneaky.ts"))).toBe(false);
+    const logged = readFileSync(join(repo.root, "state/findings.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { source: string; issue: number });
+    expect(logged[0]).toMatchObject({ source: "critic", issue: 7 });
+    expect(logged[1]).toMatchObject({ source: "reviewer", issue: 7 });
+    expect(logged).toHaveLength(2);
+    expect(deps.db.task(7)?.state).toBe("done");
+  });
+
   it("shows a review after a fix the review that sent the work back", async () => {
     const { repo, agents } = setup();
     const prompts: string[] = [];
@@ -133,12 +183,11 @@ describe("a dry run", () => {
     const deps = createDeps(
       repo.root,
       agents({
-        judge: (session) => {
+        planner: (session) => {
           const issue = /Issue: #(\d+)/.exec(session.prompt)?.[1] ?? "";
           commit(session, `plans/issue-${issue}.md`, "# plan\n");
           return {
             ...plan(),
-            divergences: [],
             planPath: `plans/issue-${issue}.md`,
             files: [],
             commit: "x",

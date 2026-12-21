@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Plan (judge)",
+  "title": "Plan",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,8 +10,8 @@
     "safeguards",
     "reviewFocus",
     "rulings",
+    "criticAnswers",
     "blocked",
-    "divergences",
     "planPath",
     "files",
     "commit"
@@ -30,7 +30,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "level", "behaviour", "task"],
+        "required": ["id", "level", "behaviour", "task", "kills"],
         "properties": {
           "id": {
             "type": "string",
@@ -46,6 +46,14 @@
           "task": {
             "type": "integer",
             "minimum": 1
+          },
+          "kills": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "Plausible wrong implementations this requirement's tests must fail, specific to this issue"
           }
         }
       }
@@ -94,6 +102,28 @@
         }
       }
     },
+    "criticAnswers": {
+      "type": "array",
+      "description": "One answer per plan critic finding, in its order. Empty before the critique.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["finding", "decision", "why"],
+        "properties": {
+          "finding": {
+            "type": "string",
+            "description": "The finding, in a few words"
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["fixed", "rejected"]
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "blocked": {
       "anyOf": [
         {
@@ -112,35 +142,6 @@
       ],
       "description": "null unless status is blocked"
     },
-    "divergences": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["kind", "topic", "planA", "planB", "decision", "why"],
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": ["how", "what"]
-          },
-          "topic": {
-            "type": "string"
-          },
-          "planA": {
-            "type": "string"
-          },
-          "planB": {
-            "type": "string"
-          },
-          "decision": {
-            "type": "string"
-          },
-          "why": {
-            "type": "string"
-          }
-        }
-      }
-    },
     "planPath": {
       "type": "string"
     },
@@ -149,11 +150,11 @@
       "items": {
         "type": "string"
       },
-      "description": "Every file the judge created or changed"
+      "description": "Every file the planner created or changed"
     },
     "commit": {
       "type": "string",
-      "description": "SHA of the judge's commit, empty when blocked"
+      "description": "SHA of the planner's commit, empty when blocked"
     },
     "safeguards": {
       "type": "array",

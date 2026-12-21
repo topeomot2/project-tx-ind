@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { sleep, Transient } from "./errors.ts";
+import { Transient } from "./errors.ts";
 import { blocker, fakeQuery, review } from "./testing/agents.ts";
 import { addTask, createDeps } from "./testing/factory.ts";
 import { hang, never, setup } from "./testing/setup.ts";
@@ -30,30 +30,30 @@ describe("limits", () => {
     expect(deps.db.task(7)).toMatchObject({ attempt: 2, usedMs: 0 });
   });
 
-  it("blocks on the spend budget, and never lets the planners pass it together", async () => {
+  it("blocks on the spend budget, giving each agent only what is left", async () => {
     const { repo } = setup();
     const budgets: number[] = [];
     const deps = createDeps(
       repo.root,
-      fakeQuery(async (session) => {
+      fakeQuery((session) => {
         budgets.push(session.options.maxBudgetUsd ?? 0);
-        // Long enough for the two planners to run at the same time.
-        await sleep(100);
         return team(session);
       }),
     );
     addTask(deps, { budgetUsd: 0.6 });
     expect(await blocked(deps)).toContain("the budget of $0.6 is spent");
-    // Each session costs $0.25.
-    expect(budgets[0]).toBeCloseTo(0.3);
-    expect(budgets[1]).toBeCloseTo(0.3);
+    // Each session costs $0.25: the planner, the critic, then the implementer.
+    expect(budgets).toHaveLength(3);
+    expect(budgets[0]).toBeCloseTo(0.6);
+    expect(budgets[1]).toBeCloseTo(0.35);
     expect(budgets[2]).toBeCloseTo(0.1);
   });
 
   it("blocks on the token budget", async () => {
     const { repo, agents } = setup();
     const deps = createDeps(repo.root, agents({ implementer: hang }));
-    deps.factory.settings.tokens = 650;
+    // The planner and critic use 400; the implementer's first reply passes it.
+    deps.factory.settings.tokens = 450;
     addTask(deps);
     expect(await blocked(deps)).toContain("token budget");
   });

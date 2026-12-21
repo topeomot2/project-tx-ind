@@ -32,7 +32,7 @@ describe("stopping", () => {
     deps.db.resumeTask(7, 1, "");
     await work(deps, never);
     expect(deps.db.task(7)).toMatchObject({ state: "done", attempt: 1 });
-    expect(roles.filter((role) => role === "judge")).toHaveLength(1);
+    expect(roles.filter((role) => role === "planner")).toHaveLength(1);
   });
 
   it("stops a running task when the owner says so", async () => {
@@ -133,7 +133,7 @@ describe("in ship mode", () => {
   it("still ends the task when GitHub cannot be told", async () => {
     const { repo, agents } = setup();
     const lines: string[] = [];
-    const deps = createDeps(repo.root, agents({ plannerA: () => ({}) }), {
+    const deps = createDeps(repo.root, agents({ planner: () => ({}) }), {
       mode: "ship",
     });
     addTask(deps);

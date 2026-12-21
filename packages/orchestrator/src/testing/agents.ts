@@ -3,12 +3,11 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import type { Query } from "../agent.ts";
 import type { Role } from "../config.ts";
-import type { JudgedPlan, Plan, Review, Work } from "../schemas.ts";
+import type { Critique, Plan, Review, Work } from "../schemas.ts";
 
 const ROLES: Record<string, Role> = {
-  "Planner A": "plannerA",
-  "Planner B": "plannerB",
-  Judge: "judge",
+  Planner: "planner",
+  Critic: "critic",
   Implementer: "implementer",
   Reviewer: "reviewer",
 };
@@ -63,20 +62,40 @@ export function fakeQuery(work: (session: Session) => unknown): Query {
 export const plan = (more: Partial<Plan> = {}): Plan => ({
   status: "planned",
   plan: "do it",
-  requirements: [{ id: "ACC-1", level: "module", behaviour: "works", task: 1 }],
+  requirements: [
+    {
+      id: "ACC-1",
+      level: "module",
+      behaviour: "works",
+      task: 1,
+      kills: ["returns the default"],
+    },
+  ],
   safeguards: [],
   reviewFocus: [],
   rulings: [],
+  criticAnswers: [],
   blocked: null,
-  ...more,
-});
-
-export const judged = (more: Partial<JudgedPlan> = {}): JudgedPlan => ({
-  ...plan(),
-  divergences: [],
   planPath: "plans/issue-7.md",
   files: ["plans/issue-7.md"],
   commit: "abc",
+  ...more,
+});
+
+export const critique = (more: Partial<Critique> = {}): Critique => ({
+  summary: "fine",
+  findings: [],
+  ...more,
+});
+
+export const finding = (
+  more: Partial<Critique["findings"][number]> = {},
+): Critique["findings"][number] => ({
+  target: "ACC-1",
+  category: "weak-proof",
+  problem: "passes with the default",
+  mutant: "returns the default",
+  suggestion: "check the value",
   ...more,
 });
 

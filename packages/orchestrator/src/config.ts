@@ -4,8 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
-export type Role =
-  "plannerA" | "plannerB" | "judge" | "implementer" | "reviewer";
+export type Role = "planner" | "critic" | "implementer" | "reviewer";
 
 /**
  * What the orchestrator may do on GitHub:
@@ -28,16 +27,15 @@ const SettingsSchema = z.strictObject({
   maxTasks: z.number().int().positive().optional(),
   maxHeavy: z.number().int().positive().optional(),
   /**
-   * The planners differ from each other, and the reviewer's differs from
-   * the implementer's. The reviewer runs on OpenAI's model through Codex
+   * The critic's model differs from the planner's, and the reviewer's from
+   * the implementer's. Both checkers run on OpenAI's model through Codex
    * (codex.ts), as v1's review does, so a different model family checks
    * what the Claude agents wrote.
    */
   models: z
     .strictObject({
-      plannerA: model.default("claude-opus-5-5"),
-      plannerB: model.default("claude-sonnet-5-5"),
-      judge: model.default("claude-opus-5-5"),
+      planner: model.default("claude-opus-5-5"),
+      critic: model.default("gpt-6.2-sol"),
       implementer: model.default("claude-sonnet-5-5"),
       reviewer: model.default("gpt-6.2-sol"),
     })
@@ -70,8 +68,8 @@ export interface Factory {
 export function parseFactory(json: unknown): Factory {
   const factory = FactorySchema.parse(json);
   const { models } = factory.orchestrator;
-  if (models.plannerA === models.plannerB) {
-    throw new Error("the two planners must use different models");
+  if (models.critic === models.planner) {
+    throw new Error("the critic and planner must use different models");
   }
   if (models.reviewer === models.implementer) {
     throw new Error("the reviewer and implementer must use different models");

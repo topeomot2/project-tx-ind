@@ -1,11 +1,18 @@
 // The flow's order, loops and limits, with every helper faked.
 import { describe, expect, it } from "vitest";
-import { runFlow, type Helpers } from "./flow.ts";
+import { runFlow, shape, type Helpers } from "./flow.ts";
 import { failure, type GateResult } from "./gates.ts";
-import { blocker, judged, plan, review, work } from "./testing/agents.ts";
+import {
+  blocker,
+  critique,
+  finding,
+  plan,
+  review,
+  work,
+} from "./testing/agents.ts";
 import type { Input } from "./prompts.ts";
 import type { Sync } from "./worktree.ts";
-import type { Review, Work } from "./schemas.ts";
+import type { Critique, Plan, Review, Work } from "./schemas.ts";
 
 const green: GateResult = { failures: [] };
 const red = (why: string): GateResult => ({
@@ -21,14 +28,14 @@ interface Script {
   gates?: GateResult[];
   reviews?: Review[];
   syncs?: Sync[];
-  judge?: ReturnType<typeof judged>;
+  plans?: Plan[];
+  critiques?: Critique[];
 }
 
 function scripted(script: Script) {
   const calls: string[] = [];
   const inputs: Record<string, Input[][]> = {
     plan: [],
-    judge: [],
     implement: [],
   };
   const gatedAt: string[] = [];
@@ -54,15 +61,14 @@ function scripted(script: Script) {
       calls.push("baseline");
       return Promise.resolve();
     },
-    plan: (role, extra) => {
-      calls.push(role);
+    plan: (extra) => {
+      calls.push("planner");
       inputs["plan"]?.push([...extra]);
-      return Promise.resolve(plan({ plan: role }));
+      return Promise.resolve(next(script.plans, plan()));
     },
-    judge: (_plans, extra) => {
-      calls.push("judge");
-      inputs["judge"]?.push([...extra]);
-      return Promise.resolve(script.judge ?? judged());
+    critique: () => {
+      calls.push("critic");
+      return Promise.resolve(next(script.critiques, critique()));
     },
     planGates: () => {
       calls.push("plan gates");
@@ -104,7 +110,7 @@ function scripted(script: Script) {
   return { f, calls, inputs, gatedAt, stored, count, earlier };
 }
 
-const PLANNING = ["plannerA", "plannerB", "judge", "plan gates", "lock"];
+const PLANNING = ["planner", "plan gates", "critic", "lock"];
 
 describe("a task that goes well", () => {
   it("goes through every step once, in order", async () => {
@@ -124,14 +130,13 @@ describe("a task that goes well", () => {
   it("asks for the owner's OK on the plan only at that level", async () => {
     const { f, calls } = scripted({ autonomy: "ask" });
     await runFlow(f);
-    expect(calls.indexOf("approval 1")).toBe(calls.indexOf("plan gates") + 1);
+    expect(calls.indexOf("approval 1")).toBe(calls.indexOf("critic") + 1);
   });
 
-  it("gives the planners the owner's comments on a resumed task", async () => {
+  it("gives the planner the owner's comments on a resumed task", async () => {
     const { f, inputs } = scripted({ ownerNotes: "use a table" });
     await runFlow(f);
     expect(inputs["plan"]).toEqual([
-      [{ label: "the owner's comments", text: "use a table" }],
       [{ label: "the owner's comments", text: "use a table" }],
     ]);
   });
@@ -146,43 +151,131 @@ describe("a task that goes well", () => {
 });
 
 describe("planning", () => {
-  it("sends failing gates back to the judge, not to the planners", async () => {
+  it("sends failing gates back to the planner", async () => {
     const { f, inputs, count } = scripted({ planGates: [red("typo"), green] });
     await runFlow(f);
-    expect(count("plannerA")).toBe(1);
-    expect(inputs["judge"]?.[1]).toEqual([
+    expect(count("planner")).toBe(2);
+    expect(inputs["plan"]?.[1]).toEqual([
       { label: "failing check: check", text: "typo" },
     ]);
   });
 
-  it("blocks when the judge cannot get them green", async () => {
+  it("blocks when the planner cannot get them green", async () => {
     const { f, count } = scripted({ planGates: [red("typo")] });
     await expect(runFlow(f)).rejects.toThrow("stalled: check");
-    expect(count("judge")).toBe(3);
+    expect(count("planner")).toBe(3);
+    expect(count("critic")).toBe(0);
   });
 
-  it("blocks with the judge's reason", async () => {
+  it("blocks with the planner's reason", async () => {
     const { f, count } = scripted({
-      judge: judged({ status: "blocked", blocked: { reason: "two readings" } }),
+      plans: [plan({ status: "blocked", blocked: { reason: "two readings" } })],
     });
     await expect(runFlow(f)).rejects.toThrow("planning: two readings");
     expect(count("implement")).toBe(0);
   });
 
-  it("waits for both planners before it fails for one", async () => {
-    const { f } = scripted({});
-    let secondEnded = false;
-    const failing: Helpers = {
-      ...f,
-      plan: async (role) => {
-        if (role === "plannerA") throw new Error("A broke");
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        secondEnded = true;
-        return plan();
-      },
-    };
-    await expect(runFlow(failing)).rejects.toThrow("A broke");
-    expect(secondEnded).toBe(true);
+  it("sends a requirement with no Kills line back to the planner", async () => {
+    const bare = plan({
+      requirements: [
+        { id: "ACC-1", level: "module", behaviour: "x", task: 1, kills: [] },
+      ],
+    });
+    const { f, inputs, count } = scripted({ plans: [bare, plan()] });
+    await runFlow(f);
+    expect(count("planner")).toBe(2);
+    expect(inputs["plan"]?.[1]?.[0]).toMatchObject({
+      label: "failing check: kills",
+    });
+    expect(inputs["plan"]?.[1]?.[0]?.text).toContain("ACC-1");
+  });
+
+  it("critiques the landed plan once, and builds it when nothing is found", async () => {
+    const { f, calls, count } = scripted({});
+    await runFlow(f);
+    expect(count("critic")).toBe(1);
+    expect(calls.indexOf("critic")).toBe(calls.indexOf("plan gates") + 1);
+  });
+
+  it("gives the critic's findings to the planner for one revision, with no second critique", async () => {
+    const found = critique({ findings: [finding(), finding({ target: "B" })] });
+    const answered = plan({
+      plan: "revised",
+      criticAnswers: [
+        { finding: "a", decision: "fixed", why: "" },
+        { finding: "b", decision: "rejected", why: "out of scope" },
+      ],
+    });
+    const { f, calls, inputs } = scripted({
+      plans: [plan({ plan: "draft" }), answered],
+      critiques: [found],
+    });
+    await runFlow(f);
+    expect(calls.slice(0, 7)).toEqual([
+      "baseline",
+      "planner",
+      "plan gates",
+      "critic",
+      "planner",
+      "plan gates",
+      "lock",
+    ]);
+    expect(inputs["plan"]?.[1]?.map((each) => each.label)).toEqual([
+      "your plan before the critique",
+      "the plan critic's findings",
+    ]);
+    expect(inputs["plan"]?.[1]?.[0]?.text).toBe("draft");
+    expect(inputs["plan"]?.[1]?.[1]?.text).toContain('"target": "B"');
+  });
+
+  it("sends the revision back until it answers every finding", async () => {
+    const found = critique({ findings: [finding(), finding()] });
+    const half = plan({
+      criticAnswers: [{ finding: "a", decision: "fixed", why: "" }],
+    });
+    const whole = plan({
+      criticAnswers: [
+        { finding: "a", decision: "fixed", why: "" },
+        { finding: "b", decision: "fixed", why: "" },
+      ],
+    });
+    const { f, inputs, count } = scripted({
+      plans: [plan(), half, whole],
+      critiques: [found],
+    });
+    await runFlow(f);
+    expect(count("planner")).toBe(3);
+    expect(count("critic")).toBe(1);
+    expect(inputs["plan"]?.[2]?.at(-1)).toMatchObject({
+      label: "failing check: critic answers",
+    });
+  });
+});
+
+describe("the plan's shape", () => {
+  it("passes a plan with Kills lines before the critique", () => {
+    expect(shape(plan(), 0)).toEqual([]);
+  });
+
+  it("names each requirement without a Kills line", () => {
+    const bare = { level: "module", behaviour: "x", task: 1, kills: [] };
+    const failures = shape(
+      plan({
+        requirements: [
+          { ...bare, id: "ACC-1", level: "module" },
+          { ...bare, id: "ACC-2", level: "module", kills: ["y"] },
+          { ...bare, id: "ACC-3", level: "module" },
+        ],
+      }),
+      0,
+    );
+    expect(failures.map((x) => x.check)).toEqual(["kills"]);
+    expect(failures[0]?.output).toContain("ACC-1, ACC-3");
+    expect(failures[0]?.output).not.toContain("ACC-2");
+  });
+
+  it("asks for an answer to every finding", () => {
+    expect(shape(plan(), 1).map((x) => x.check)).toEqual(["critic answers"]);
   });
 });
 
@@ -230,19 +323,19 @@ describe("building", () => {
     expect(earlier).toEqual([undefined, first, second]);
   });
 
-  it("goes back to the planners once after three rejections, then blocks", async () => {
+  it("goes back to the planner once after three rejections, then blocks", async () => {
     const { f, inputs, count } = scripted({
       reviews: [review({ findings: [blocker({ body: "still wrong" })] })],
     });
     await expect(runFlow(f)).rejects.toThrow("after a new plan");
     expect(count("review")).toBe(6);
-    expect(count("plannerA")).toBe(2);
-    expect(count("judge")).toBe(2);
-    expect(inputs["plan"]?.[2]?.map((each) => each.label)).toEqual([
+    expect(count("planner")).toBe(2);
+    expect(count("critic")).toBe(2);
+    expect(inputs["plan"]?.[1]?.map((each) => each.label)).toEqual([
       "the plan so far",
       "rejected",
     ]);
-    expect(inputs["plan"]?.[2]?.[1]?.text).toContain("still wrong");
+    expect(inputs["plan"]?.[1]?.[1]?.text).toContain("still wrong");
   });
 
   it("blocks when the implementer says it is stuck", async () => {
@@ -257,7 +350,7 @@ describe("building", () => {
     await expect(runFlow(f)).rejects.toThrow("stuck: e2e (twice)");
   });
 
-  it("takes a change request to the planners, from either role", async () => {
+  it("takes a change request to the planner, from either role", async () => {
     const asked = work({
       status: "change_request",
       changeRequests: [{ target: "ACC-1", problem: "no", proposal: "yes" }],
@@ -270,7 +363,7 @@ describe("building", () => {
       ],
     });
     await runFlow(f);
-    expect(count("plannerA")).toBe(3);
+    expect(count("planner")).toBe(3);
   });
 
   it("blocks when change requests do not end", async () => {
@@ -278,7 +371,7 @@ describe("building", () => {
       works: [work({ status: "change_request" })],
     });
     await expect(runFlow(f)).rejects.toThrow("the plan does not settle");
-    expect(count("plannerA")).toBe(4);
+    expect(count("planner")).toBe(4);
   });
 });
 
