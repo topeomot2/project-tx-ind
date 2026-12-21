@@ -80,11 +80,13 @@ describe("password reset routes", () => {
     expect(calls).toEqual([["request", "ADA@example.com"]]);
   });
 
-  it("answers 202 even when sending fails, and logs the failure", async () => {
+  it("answers 202 even when sending fails, and logs the failure without the address", async () => {
     const logged = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    const failure = new Error("the mail server is down");
+    // As Nodemailer's refusal: the recipient is in the message.
+    const failure = new Error("550 <ada@example.com>: mailbox closed");
+    failure.name = "MailRejected";
     const { reset } = recording(undefined, () => Promise.reject(failure));
     const response = await setup(reset).request(
       "/password-resets",
@@ -92,8 +94,11 @@ describe("password reset routes", () => {
     );
     expect(response.status).toBe(202);
     await vi.waitFor(() => {
-      expect(logged).toHaveBeenCalledWith(failure);
+      expect(logged).toHaveBeenCalledWith(
+        "A password reset email failed: MailRejected",
+      );
     });
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("example.com");
   });
 
   it("refuses a bad request body without asking", async () => {

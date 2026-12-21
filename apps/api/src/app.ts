@@ -244,7 +244,11 @@ export function createApp({
       // the email, so neither its status nor its timing says whether the
       // account exists. Failures are logged, not shown to the caller.
       passwordReset.request(body.value.email).catch((error: unknown) => {
-        console.error(error);
+        // Only the error's kind: an SMTP refusal can name the recipient,
+        // and an email address must not reach the logs.
+        console.error(
+          `A password reset email failed: ${error instanceof Error ? error.name : "unknown error"}`,
+        );
       });
       return c.body(null, 202);
     });
