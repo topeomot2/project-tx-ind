@@ -18,33 +18,40 @@
 
 ### RESET-6: A reset sends a "password changed" email (product), tracer bullet
 
-Ada (a fresh `ada-<uuid>@example.com`, registered and verified) gets a reset link with token `K`. Before confirming, the test notes that her mailbox holds 0 emails with subject `"Your password was changed"`. Confirm with `K` and `"a brand new password"` gives `204`; then exactly one email with that subject reaches her address; its text has no `http` and not `K`. Confirm with `K` again gives `400` with `code: "invalid_token"`. Then she asks for another reset and the test waits for that second reset email to arrive (a marker that the api's earlier mail has been delivered); her "password changed" count is still exactly 1.
+Ada (a fresh `ada-<uuid>@example.com`, registered and verified) gets a reset link with token `K`. Once that reset email has arrived, the test takes a baseline: the list of **all** emails to her address (any subject; the verification email and the one reset email). Confirm with `K` and `"a brand new password"` gives `204`; then exactly one new email reaches her address (baseline + 1, any subject), with subject `"Your password was changed"`; its text has no `http` and not `K`. Confirm with `K` again gives `400` with `code: "invalid_token"`. Then the test calls the spec file's `settle` and, for a further window of 2 seconds sampled about every 250 ms, the count of all emails to her address stays exactly baseline + 1 on every sample. No later reset is asked for Ada, so no email of hers is used as a marker.
 
-Kills: no email sent at all. Kills: the email is sent on the rejected second confirm too (count 2). Kills: the subject is `"Reset your password"` or another string. Kills: the body reuses the reset link or the token. Kills: the send is not awaited and its rejection is unhandled, crashing the api process or losing the email before the 204.
+Kills: no email sent at all. Kills: the email is sent on the rejected second confirm too, awaited or as an unawaited send that reaches Mailpit late (count baseline + 2 within the window). Kills: the subject is `"Reset your password"` or another string. Kills: the body reuses the reset link or the token. Kills: the send is not awaited and its rejection is unhandled, crashing the api process or losing the email before the 204.
 
 ### PRESET-9: A successful confirm emails the user once, without the link (module)
 
-Ada and Grace registered; Ada asks for a reset; `mailer.sent` is emptied; `confirm(<token>, "a brand new password")` gives `{ ok: true, value: null }`. `mailer.sent` then holds exactly one email: `to: "ada@example.com"`, `subject: "Your password was changed"`, text non-empty and containing none of `http`, `web.test`, `reset-password`, the token, `"a brand new password"`. No email to `grace@example.com`. `log` was never called. A second check over a store whose `inOneStep` is wrapped to set an "in step" flag while its work runs: the mailer's `send` for this email sees the flag off.
+Ada and Grace registered; Ada asks for a reset; `mailer.sent` is emptied; `confirm(<token>, "a brand new password")` gives `{ ok: true, value: null }`. `mailer.sent` then holds exactly one email: `to: "ada@example.com"`, `subject: "Your password was changed"`, text non-empty and containing none of `http`, `web.test`, `reset-password`, the token, `"a brand new password"`. No email to `grace@example.com`. `log` was never called. Every `send` attempt is recorded (a wrapper around the fake mailer counts calls, not only `sent`): exactly one attempt after the clear.
 
-Kills: sends twice (once per write, or once in and once after the step). Kills: sends to every user or to the wrong user. Kills: the body holds the link (`web.test/reset-password?...` without `http`) or the token or the new password. Kills: the send is put inside the step after `setPasswordHash`, with its own `try/catch` (flag on). Kills: `log` called on success.
+Unverified: the same run for an Ada who registered and never verified her email gives the same one email to `ada@example.com`.
+
+Commit gate: over a store whose `inOneStep` is wrapped so that, after the original `inOneStep` resolves, it waits on a test-controlled gate before returning (standing in for a commit still pending). While the gate is closed and the step's work has finished (the test awaits a few macrotask turns), zero send attempts have been made and `confirm` has not resolved; the test opens the gate, `confirm` resolves `ok`, and exactly one send attempt was made.
+
+Kills: sends twice (once per write, or once in and once after the step). Kills: sends to every user or to the wrong user. Kills: the body holds the link (`web.test/reset-password?...` without `http`) or the token or the new password. Kills: the send is put inside the step after `setPasswordHash`, with its own `try/catch` (a send while the gate is closed). Kills: the step's callback starts the send (queued with `queueMicrotask`/`setTimeout`/unawaited promise) as its work returns, before `inOneStep` resolves (a send while the gate is closed). Kills: the notice is sent only when `user.emailVerified` is true (unverified case gets none). Kills: `log` called on success.
 
 ### PRESET-10: No email when nothing changed (module)
 
-Three cases, each starting with an emptied `mailer.sent`, each checking that no email with subject `"Your password was changed"` was sent and that `log` was never called:
+Each case starts with an emptied `mailer.sent` and a recording wrapper around `send`; each checks that **zero** send attempts were made by the `confirm` call (any subject) and that `log` was never called:
 
-| Case          | Input                                                                                   | Expected                                                            |
-| ------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| unknown token | `confirm("never-sent", "a brand new password")`                                         | `{ ok: false, code: "invalid_token" }`                              |
-| expired       | Ada asks at `2026-12-21T12:00:00.000Z`; clock moved to exactly `13:00:00.000Z`; confirm | `{ ok: false, code: "invalid_token" }`                              |
-| store fails   | Ada asks; store's `setPasswordHash` rejects once with an `Error`; confirm               | `confirm` rejects with that error; Ada's old password still logs in |
+| Case          | Input                                                                                                                                      | Expected                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| unknown token | `confirm("never-sent", "a brand new password")`                                                                                            | `{ ok: false, code: "invalid_token" }`                                                                                              |
+| expired       | Ada asks at `2026-12-21T12:00:00.000Z`; clock moved to exactly `13:00:00.000Z`; confirm                                                    | `{ ok: false, code: "invalid_token" }`                                                                                              |
+| used token    | Ada asks; `confirm(token, "a brand new password")` gives `ok`; clear and reset the attempt count; `confirm(token, "another new password")` | `{ ok: false, code: "invalid_token" }`; `"a brand new password"` still logs in                                                      |
+| write fails   | Ada asks; store's `setPasswordHash` rejects once with an `Error`; confirm                                                                  | `confirm` rejects with that same error; Ada's old password still logs in                                                            |
+| clear fails   | Ada asks; store's `clearLoginFailures` rejects once with an `Error`; confirm; then confirm again with the same token                       | first `confirm` rejects with that same error, zero sends, old password still logs in; the retry gives `ok` and exactly one send     |
+| lookup fails  | Ada asks; store's `findUserById` rejects once with an `Error`; confirm; then confirm again with the same token                             | first `confirm` rejects with that same error (not `invalid_token`), zero sends, no `log`; the retry gives `ok` and exactly one send |
 
-Kills: the email is sent before the step or before the expiry check. Kills: the email is sent in a `finally` or regardless of the step's result. Kills: a `try/catch` that also swallows the store's error (confirm resolves instead of rejecting, or `log` is called). Kills: the send placed before `setPasswordHash` inside the step.
+Kills: the email is sent before the step or before the expiry check. Kills: the email is sent in a `finally` or regardless of the step's result. Kills: a `try/catch` that also swallows the store's error (confirm resolves instead of rejecting, or `log` is called). Kills: the send placed before `setPasswordHash` inside the step. Kills: the used-token path starts an unawaited notice while returning `invalid_token` (an attempt is recorded). Kills: the notice is sent once `setPasswordHash` returns, before `clearLoginFailures` (clear-fails case sees a send). Kills: a rejected `findUserById` treated as `invalid_token`, or a lookup failure swallowed by the new catch.
 
 ### PRESET-11: A failed "password changed" email does not undo the reset (module)
 
-Ada asks for a reset with the normal fake mailer; then the mailer's `send` is replaced by one that rejects every call. Case A: rejects with an `Error` whose `name` is `"MailRejected"` and whose message is `"554 refused ada@example.com"`. `confirm(<token>, "a brand new password")` gives `{ ok: true, value: null }`; logging in with `"a brand new password"` gives `ok`, with the old password `invalid_credentials`; `log` was called exactly once, with exactly `"A password changed email failed: MailRejected"`. Case B (Error modes row, same requirement): `send` rejects with the string `"ada@example.com refused"` (not an `Error`); `confirm` gives `ok`, the new password logs in, and `log` was called exactly once with exactly `"A password changed email failed: unknown error"`.
+Ada asks for a reset with the normal fake mailer; then the mailer's `send` is replaced by one that records each call and rejects every call. In both cases exactly one send attempt is recorded after the reset link was obtained. Case A: rejects with an `Error` whose `name` is `"MailRejected"` and whose message is `"554 refused ada@example.com"`. `confirm(<token>, "a brand new password")` gives `{ ok: true, value: null }`; logging in with `"a brand new password"` gives `ok`, with the old password `invalid_credentials`; `log` was called exactly once, with exactly `"A password changed email failed: MailRejected"`. Case B (Error modes row, same requirement): `send` rejects with the string `"ada@example.com refused"` (not an `Error`); `confirm` gives `ok`, the new password logs in, and `log` was called exactly once with exactly `"A password changed email failed: unknown error"`.
 
-Kills: the mailer error is passed on (confirm rejects). Kills: the send runs inside the step without a catch, so the step rolls back and the old password still works. Kills: the log message includes `error.message` or the recipient. Kills: `String(error)` or `error.constructor.name` used for the name (`"Error"` instead of `"MailRejected"`). Kills: a non-`Error` throw logged as its own text, or not caught at all. Kills: `log` called twice (once per retry or once per catch layer).
+Kills: the mailer error is passed on (confirm rejects). Kills: the send runs inside the step without a catch, so the step rolls back and the old password still works. Kills: the log message includes `error.message` or the recipient. Kills: `String(error)` or `error.constructor.name` used for the name (`"Error"` instead of `"MailRejected"`). Kills: a non-`Error` throw logged as its own text, or not caught at all. Kills: `log` called twice (once per retry or once per catch layer). Kills: the send retried after a failure, logging only the last rejection (two attempts recorded).
 
 ## Safeguards
 
@@ -70,24 +77,25 @@ None. The `Email` shape (`apps/api/src/mailer.ts`) and `PasswordResetDeps` are i
 
 ## Tasks
 
-### Task 1: The "password changed" email in `confirm`
+### Task 1: RESET-6 end to end, red first (tracer bullet)
+
+- **Files:** test `tests/e2e/src/password-reset.spec.ts`. No production change in this task (`server.ts` wiring already landed).
+- **Order:** write RESET-6 before `confirm` changes and run it: it must fail (no new email after the 204). It turns green at the end of Task 2; rerun it then.
+- **Requirements:** RESET-6.
+- **Interfaces:** Consumes `emailsTo(request, address)` from `tests/e2e/src/mail.ts` and the spec file's own helpers (`registerVerified`, `resetToken`, `confirmReset`, `waitForResetEmails`, `errorCode`).
+- **Proves:** as in the RESET-6 section. "The mail catcher is emptied" is done by a baseline: every test uses a fresh address, and the list of all emails to it once the reset email has arrived is the baseline; nothing is deleted from Mailpit. "No further email arrives" is proved by `settle` plus a 2-second window in which every sample of the count of all emails to Ada equals baseline + 1.
+- **Kills:** the Kills lines of RESET-6.
+
+### Task 2: The "password changed" email in `confirm`
 
 - **Files:** modify `apps/api/src/password-reset.ts`; test `apps/api/src/password-reset.test.ts`.
-- **Requirements:** PRESET-9, PRESET-10, PRESET-11.
+- **Requirements:** PRESET-9, PRESET-10, PRESET-11; turns RESET-6 (Task 1) green.
 - **Interfaces:**
   - Consumes: `AccountStore.inOneStep`, `findUserById`, `setPasswordHash`, `clearLoginFailures`; `Mailer.send({ to, subject, text }): Promise<void>`; `fakeAccountStore`, `fakeMailer`, `testPasswords`, `createAccounts` (existing).
   - Produces: `PasswordResetDeps` with `log: (message: string) => void` (already landed). `createPasswordReset` and `PasswordReset` keep their signatures.
-- **Proves:** as in the PRESET-9 to 11 requirement sections above. Observations go through `confirm`'s result, `mailer.sent`, a recording `log` (an array of messages), logins through `createAccounts` over the same store, and for the "in step" check a wrapper around the fake store's `inOneStep`. To make the mailer reject, the test passes its own `Mailer` object (spread of `fakeMailer()` with `send` overridden after the reset request), since `fake-mailer.ts` is locked.
+- **Proves:** as in the PRESET-9 to 11 requirement sections above. Observations go through `confirm`'s result, `mailer.sent`, a recording `log` (an array of messages), logins through `createAccounts` over the same store, a recording wrapper around `send` that counts attempts, per-method rejecting wrappers over the fake store (`setPasswordHash`, `clearLoginFailures`, `findUserById` on the step), and for the commit gate a wrapper around the fake store's `inOneStep` that awaits a test-held promise after the original resolves. Store wrappers follow `password-reset-one-step.test.ts`'s `setup`: spread the fake store and override one method; the fake's `inOneStep` passes `this` as the step, so overrides apply inside the step. To make the mailer reject, the test passes its own `Mailer` object (spread of `fakeMailer()` with `send` overridden after the reset request), since `fake-mailer.ts` is locked.
 - **Kills:** the Kills lines of PRESET-9, PRESET-10, PRESET-11.
 - **Approach:** `inOneStep` returns the user's stored email with the result (or `confirm` keeps it in a variable set inside the step); after the step resolves `ok`, `try { await mailer.send(...) } catch (error) { log(...) }`. The existing `InvalidToken` catch must not wrap the send.
-
-### Task 2: RESET-6 end to end
-
-- **Files:** test `tests/e2e/src/password-reset.spec.ts`. No production change beyond Task 1 (`server.ts` wiring already landed).
-- **Requirements:** RESET-6.
-- **Interfaces:** Consumes `emailsTo(request, address)` from `tests/e2e/src/mail.ts` and the spec file's own helpers (`registerVerified`, `resetToken`, `confirmReset`, `waitForResetEmails`, `errorCode`).
-- **Proves:** as in the RESET-6 section. "The mail catcher is emptied" is done by counting: every test uses a fresh address, so the count of `"Your password was changed"` emails to it before confirming is 0; nothing is deleted from Mailpit. "No further email arrives" is proved by waiting for a later reset email to the same address and then counting.
-- **Kills:** the Kills lines of RESET-6.
 
 ## Review Focus
 
@@ -101,10 +109,18 @@ None. The `Email` shape (`apps/api/src/mailer.ts`) and `PasswordResetDeps` are i
 
 - Ruling (what): `confirm` awaits the "password changed" send before returning, inside its own `try/catch` — the issue says the email must not hold or undo the _change_, not the response; awaiting keeps `log` calls and Mailpit counts deterministic for tests, and matches how `request` awaits its send — if wrong, a slow SMTP server delays the 204 by its timeout; moving to fire-and-forget later is a small change.
 - Ruling (what): "the mail catcher is then emptied" in RESET-6 is done by counting emails to a fresh per-test address, not by deleting Mailpit messages — deleting would race other E2E tests that run in parallel against the same Mailpit — if wrong, nothing observable differs for the requirement.
-- Ruling (what): "no further email arrives" is proved by asking for another reset and waiting for that reset email before counting — Mailpit cannot prove absence; a later email from the same api is a marker — if wrong, a very slow wrong send could slip past; it would still fail PRESET-10's unit check.
+- Ruling (what): "no further email arrives" is proved by `settle` (another account's reset email arriving) plus a 2-second window in which the count of all emails to Ada never moves — Mailpit cannot prove absence, so a bounded window is the best E2E evidence; the unit used-token case in PRESET-10 is the exact proof — if wrong, a send slower than 2 s slips past the E2E but still fails PRESET-10.
 - Ruling (how): `log` is a required field of `PasswordResetDeps`, as the issue writes it; to keep `pnpm check` green at the plan commit, the planner added `log: () => undefined` to the two existing test setups and the `console.error` wiring in `server.ts` (one line the spec fixes) — if wrong, the implementer can move the wiring; no behaviour depends on where it was written.
 - Ruling (how): the spec front matter `issue:` moves from 105 to 113 in both specs, matching how earlier spec issues were recorded — if wrong, the orchestrator's approval lookup points at the wrong issue and would flag it.
-- Ruling (how): the extra checks beyond the spec examples (the `web.test`/`reset-password` text check, the "in step" flag, `log` never called on success or refusal, PRESET-11 case B with a non-`Error`) live in the Proves lines, not in the spec text, because the spec text must match the issue word for word — if wrong, the spec under-describes the tests; the Error modes row already states case B's rule.
+- Ruling (how): the extra checks beyond the spec examples (the `web.test`/`reset-password` text check, the commit gate, send-attempt counts, the unverified, used-token, clear-fails and lookup-fails cases, `log` never called on success or refusal, PRESET-11 case B with a non-`Error`) live in the Proves lines, not in the spec text, because the spec text must match the issue word for word — if wrong, the spec under-describes the tests; the Error modes row already states case B's rule.
 - Ruling (what): the product spec's "Out of scope" line about this email is removed and the Open questions line annotated, since #113 now delivers it — if wrong, a stale line contradicts RESET-6.
 
 ## Critic
+
+1. **Used-token replay, late duplicate in RESET-6** — fixed: PRESET-10 gains a used-token case asserting zero send attempts; RESET-6 now baselines all emails to Ada after the reset email arrives, drops the later reset-for-Ada marker, and holds the count at baseline + 1 over `settle` plus a 2 s window.
+2. **Commit pending when the notice starts** — fixed: PRESET-9's "in step" flag is replaced by a commit gate held after `inOneStep` resolves; zero sends while closed, one after.
+3. **Unverified users** — fixed: PRESET-9 runs for an unverified Ada too (the product spec says resets work for unverified users).
+4. **`clearLoginFailures` failure** — fixed: PRESET-10 gains a clear-fails case: same rejection, zero sends, retry gives one send.
+5. **`findUserById` failure** — fixed: PRESET-10 gains a lookup-fails case: same rejection (not `invalid_token`), zero sends, no `log`, retry works.
+6. **Retries in PRESET-11** — fixed: send attempts are recorded; exactly one in each failure case.
+7. **Tracer bullet order** — fixed: RESET-6 is now Task 1, written and run red before `confirm` changes; Task 2 turns it green.
