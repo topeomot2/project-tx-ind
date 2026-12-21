@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Blocked } from "./errors.ts";
 import type { ExecResult } from "./exec.ts";
 import { mayChange } from "./roles.ts";
-import { MAIN, type Worktree } from "./worktree.ts";
+import type { Worktree } from "./worktree.ts";
 import type { Role } from "./config.ts";
 
 export const GateResultSchema = z.object({
@@ -114,7 +114,7 @@ async function lockedFiles(
   for (const file of await worktree.changed(lockedAt)) {
     if (mayChange("implementer", file, locked)) continue;
     const now = await worktree.blob("HEAD", file);
-    if (now !== (await worktree.blob(MAIN, file))) wrong.push(file);
+    if (now !== (await worktree.blob(worktree.main, file))) wrong.push(file);
   }
   return outside("implementer", wrong, locked);
 }

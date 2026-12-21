@@ -49,6 +49,7 @@ function scene({
     heavy: run("heavy "),
     worktree: {
       path: "/w",
+      main: MAIN,
       dirty: () => Promise.resolve(dirty),
       changed: () => Promise.resolve(changed),
       blob: (commit, file) => Promise.resolve(blobs[`${commit}:${file}`]),

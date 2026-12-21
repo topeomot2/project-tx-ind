@@ -17,12 +17,12 @@ page. Read it first.
 `node packages/orchestrator/src/cli.ts <command>`, normally run by systemd
 ([`sprite/`](../../sprite/README.md)):
 
-| Command              | Does                                                                                           |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| `poll`               | Brings `factory.db` in line with the issues' labels. Every 5 minutes; safe to run at any time. |
-| `work`               | Cleans up after a worker that died, runs the queued tasks, exits when none is left.            |
-| `status`             | Prints each task, its agents and what they cost.                                               |
-| `add <issue> <file>` | Queues a task from a local file (`--budget <usd>`, `--minutes <n>`). For dry runs.             |
+| Command              | Does                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `poll`               | Brings `factory.db` in line with the issues' labels. Every 5 minutes; safe to run at any time.        |
+| `work`               | Cleans up after a worker that died, runs the queued tasks, exits when none is left.                   |
+| `status`             | Prints each task, its agents and what they cost.                                                      |
+| `add <issue> <file>` | Queues a task from a local file (`--budget <usd>`, `--minutes <n>`, `--base <commit>`). For dry runs. |
 
 ## Models
 
@@ -53,6 +53,11 @@ checks the whole diff and each of its blockers again.
 Every critic finding and reviewer blocker is also written to
 `$FACTORY_STATE_DIR/findings.jsonl`, one JSON line each. The owner promotes
 general ones into `.agents/v2/skills/plan/LESSONS.md` through a `spec/` PR.
+
+A test task can redo work main already has: `add <issue> <file> --base
+<commit>` pins it to an older commit (`refs/factory/base/<issue>`), which it
+treats as main. It starts there, its locked files and diffs are compared
+with it, and it never moves with main.
 
 ## Modes
 
