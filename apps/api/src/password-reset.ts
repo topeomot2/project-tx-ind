@@ -1,6 +1,9 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { AccountStore, Result } from "./accounts.ts";
 import type { Mailer } from "./mailer.ts";
 import type { PasswordHasher } from "./password.ts";
+
+const linkMilliseconds = 60 * 60 * 1000;
 
 /** Sends and uses password reset links. See specs/modules/password-reset.md. */
 export interface PasswordReset {
@@ -22,10 +25,52 @@ export interface PasswordResetDeps {
   passwords: PasswordHasher;
 }
 
-export function createPasswordReset(
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- stub: implementation uses the deps
-  deps: PasswordResetDeps,
-): PasswordReset {
-  const notImplemented = () => Promise.reject(new Error("NotImplemented"));
-  return { request: notImplemented, confirm: notImplemented };
+/** Safeguard: only this SHA-256 hash is stored, never the token. */
+function hashOf(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export function createPasswordReset({
+  store,
+  mailer,
+  now,
+  webUrl,
+  passwords,
+}: PasswordResetDeps): PasswordReset {
+  return {
+    async request(email) {
+      const user = await store.findUserByEmail(email.toLowerCase());
+      if (user === undefined) {
+        return;
+      }
+      // Safeguard: 32 random bytes, base64url.
+      const token = randomBytes(32).toString("base64url");
+      await store.insertPasswordReset({
+        userId: user.id,
+        tokenHash: hashOf(token),
+        expiresAt: new Date(now().getTime() + linkMilliseconds),
+      });
+      const link = `${webUrl}/reset-password?token=${token}`;
+      await mailer.send({
+        to: user.email,
+        subject: "Reset your password",
+        text: `Open this link to set a new password:\n\n${link}\n\nIt works once, for one hour.\n`,
+      });
+    },
+    async confirm(token, password) {
+      const stored = await store.takePasswordReset(hashOf(token));
+      if (
+        stored === undefined ||
+        now().getTime() >= stored.expiresAt.getTime()
+      ) {
+        return { ok: false, code: "invalid_token" };
+      }
+      const user = await store.setPasswordHash(
+        stored.userId,
+        await passwords.hashPassword(password),
+      );
+      await store.clearLoginFailures(user.email);
+      return { ok: true, value: null };
+    },
+  };
 }
