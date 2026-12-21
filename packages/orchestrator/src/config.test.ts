@@ -18,7 +18,7 @@ describe("factory.json", () => {
     expect(settings).toMatchObject({
       autonomy: "review",
       effort: {
-        planner: "high",
+        planner: "medium",
         critic: "medium",
         implementer: "medium",
         reviewer: "medium",
@@ -63,7 +63,7 @@ describe("factory.json", () => {
     expect(
       parseFactory(manifest({ effort: { critic: "xhigh" } })).settings.effort,
     ).toEqual({
-      planner: "high",
+      planner: "medium",
       critic: "xhigh",
       implementer: "medium",
       reviewer: "medium",

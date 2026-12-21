@@ -37,7 +37,7 @@ const efforts = z.union([
     reviewer: all,
   })),
   z.strictObject({
-    planner: level.default("high"),
+    planner: level.default("medium"),
     critic: level.default("medium"),
     implementer: level.default("medium"),
     reviewer: level.default("medium"),
