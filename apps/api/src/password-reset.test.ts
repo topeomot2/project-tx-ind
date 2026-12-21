@@ -23,18 +23,23 @@ const linkPattern = /http:\/\/web\.test\/reset-password\?token=([^\s]+)/g;
 /**
  * Password reset and accounts over one fake store and mailer, with a clock
  * the test moves by hand. New users are verified unless `verified` is false.
+ * `logged` holds every message passed to `log`.
  */
 function setup({ start = "2026-12-21T12:00:00.000Z", verified = true } = {}) {
   const clock = { now: new Date(start) };
   const store = fakeAccountStore({ verifyOnInsert: verified });
   const mailer = fakeMailer();
   const now = () => clock.now;
+  const logged: string[] = [];
   const reset = createPasswordReset({
     store,
     mailer,
     now,
     webUrl: "http://web.test",
     passwords: testPasswords,
+    log: (message) => {
+      logged.push(message);
+    },
   });
   const accounts = createAccounts({
     store,
@@ -42,7 +47,7 @@ function setup({ start = "2026-12-21T12:00:00.000Z", verified = true } = {}) {
     jwtSecret: secret,
     passwords: testPasswords,
   });
-  return { reset, accounts, store, mailer, clock };
+  return { reset, accounts, store, mailer, clock, logged };
 }
 
 /** The tokens of every reset link in an email's text. */
@@ -203,4 +208,18 @@ describe("password reset", () => {
     expect(received).not.toContain(token);
     expect(received).not.toContain(newPassword);
   });
+
+  it.todo(
+    "PRESET-9: a successful confirm emails the user once, without the link",
+  );
+
+  it.todo("PRESET-10: no email when nothing changed");
+
+  it.todo(
+    'PRESET-11: a failed "password changed" email does not undo the reset',
+  );
+
+  it.todo(
+    'PRESET-11: a failed "password changed" email that is not an Error logs "unknown error"',
+  );
 });

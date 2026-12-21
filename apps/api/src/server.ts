@@ -34,6 +34,9 @@ const passwordReset = createPasswordReset({
   now: () => new Date(),
   webUrl: env.WEB_URL.replace(/\/+$/, ""),
   passwords,
+  log: (message) => {
+    console.error(message);
+  },
 });
 
 const server = serve(

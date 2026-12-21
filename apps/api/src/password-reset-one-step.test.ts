@@ -40,6 +40,7 @@ function setup(failing: "setPasswordHash" | "clearLoginFailures") {
     ...deps,
     mailer,
     webUrl: "http://web.test",
+    log: () => undefined,
   });
   const accounts = createAccounts({
     ...deps,

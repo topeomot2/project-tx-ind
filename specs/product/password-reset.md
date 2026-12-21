@@ -1,7 +1,7 @@
 ---
 id: RESET
 status: approved
-issue: 105
+issue: 113
 contracts: [ApiError, RequestPasswordResetRequest, ResetPasswordRequest]
 ---
 
@@ -9,7 +9,7 @@ contracts: [ApiError, RequestPasswordResetRequest, ResetPasswordRequest]
 
 ## Why
 
-A user who forgets their password has no way back in. They should be able to ask for a reset link by email, and use it once, within an hour, to set a new password. Setting it ends every session, so whoever had the old password is logged out. Asking never says whether an account exists.
+A user who forgets their password has no way back in. They should be able to ask for a reset link by email, and use it once, within an hour, to set a new password. Setting it ends every session, so whoever had the old password is logged out. Asking never says whether an account exists. After a reset, the account's address gets an email saying so, so a reset its owner did not ask for does not go unnoticed.
 
 ## Requirements
 
@@ -47,11 +47,16 @@ A **reset link** is the web app's address `<WEB_URL>/reset-password?token=<token
 
 Links expire an hour after they are sent; that is checked in `specs/modules/password-reset.md`, because an E2E test cannot wait an hour.
 
+### RESET-6: A reset sends a "password changed" email
+
+- **Given** Ada got a reset link with token `K`, and the mail catcher is then emptied
+- **When** a caller confirms with `K` and a valid new password, then confirms with `K` again
+- **Then** the first gets `204`, and Ada's mailbox holds exactly one new email: to `ada@example.com`, subject `"Your password was changed"`, whose text holds no `http` address and not `K`; the second gets `400 invalid_token` and no further email arrives
+
 ## Out of scope
 
 - The web pages ("Forgot password?" and `/reset-password`): separate work. Until then the emailed link reaches a page the web app does not have yet.
 - A limit on how often a reset can be asked for, like VERIFY-7's: separate work.
-- An email telling the user their password was changed: separate work.
 - Verifying the email: a reset works for unverified users too, and does not verify them.
 
 ## Safeguards
@@ -63,6 +68,8 @@ Links expire an hour after they are sent; that is checked in `specs/modules/pass
 
 - None.
 
+Approved with issue #113: after a successful reset, the account's address gets a short "your password was changed" email with no link and no token. Sending it can fail without undoing the reset.
+
 Proposed answers, approved with issue #105:
 
 - A link lasts one hour and works once; using it deletes the user's other reset links.
@@ -70,4 +77,4 @@ Proposed answers, approved with issue #105:
 - Asking for a reset has no limit yet. A limit like VERIFY-7's is separate work.
 - Resetting clears the email's login failures (#100), so a user held back by wrong guesses can get back in.
 - The web pages ("Forgot password?" and `/reset-password`) are separate work. Until then the emailed link reaches a page the web app does not have yet.
-- No email tells the user their password was changed; that is separate work.
+- No email tells the user their password was changed; that is separate work. (Issue #113 adds that email: RESET-6.)

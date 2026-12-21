@@ -208,3 +208,6 @@ test("RESET-5: the new password must follow the password rules", async ({
   expect(withOld.status()).toBe(200);
   expect(valid.status()).toBe(204);
 });
+
+test.fixme('RESET-6: a reset sends a "password changed" email', () =>
+  undefined);

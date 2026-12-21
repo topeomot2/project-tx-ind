@@ -23,6 +23,8 @@ export interface PasswordResetDeps {
   /** The web app's base URL, with no trailing "/". */
   webUrl: string;
   passwords: PasswordHasher;
+  /** Reports failures nobody waits for, such as a "password changed" email. */
+  log: (message: string) => void;
 }
 
 /** Safeguard: only this SHA-256 hash is stored, never the token. */
