@@ -41,6 +41,7 @@ export function createPasswordReset({
   now,
   webUrl,
   passwords,
+  log,
 }: PasswordResetDeps): PasswordReset {
   return {
     async request(email) {
@@ -69,31 +70,43 @@ export function createPasswordReset({
       // password all stay as they were, and the same link can be used again.
       // A rejected link is thrown out of the step too, so taking it does not
       // delete the user's other, still valid, links.
+      let email: string;
       try {
-        return await store.inOneStep<Result<null, "invalid_token">>(
-          async (step) => {
-            const stored = await step.takePasswordReset(hashOf(token));
-            if (
-              stored === undefined ||
-              now().getTime() >= stored.expiresAt.getTime()
-            ) {
-              throw new InvalidToken();
-            }
-            const user = await step.findUserById(stored.userId);
-            if (user === undefined) {
-              throw new InvalidToken();
-            }
-            await step.setPasswordHash(user.id, passwordHash);
-            await step.clearLoginFailures(user.email);
-            return { ok: true, value: null };
-          },
-        );
+        email = await store.inOneStep<string>(async (step) => {
+          const stored = await step.takePasswordReset(hashOf(token));
+          if (
+            stored === undefined ||
+            now().getTime() >= stored.expiresAt.getTime()
+          ) {
+            throw new InvalidToken();
+          }
+          const user = await step.findUserById(stored.userId);
+          if (user === undefined) {
+            throw new InvalidToken();
+          }
+          await step.setPasswordHash(user.id, passwordHash);
+          await step.clearLoginFailures(user.email);
+          return user.email;
+        });
       } catch (error) {
         if (error instanceof InvalidToken) {
           return { ok: false, code: "invalid_token" };
         }
         throw error;
       }
+      // Only after the step has resolved: a failed send must not undo the
+      // reset, and a refused or failed reset sends nothing.
+      try {
+        await mailer.send({
+          to: email,
+          subject: "Your password was changed",
+          text: "The password of your account was just changed.\n\nIf you did not make this change, contact support.\n",
+        });
+      } catch (error) {
+        const name = error instanceof Error ? error.name : "unknown error";
+        log(`A password changed email failed: ${name}`);
+      }
+      return { ok: true, value: null };
     },
   };
 }
