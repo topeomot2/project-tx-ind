@@ -430,6 +430,32 @@ describe("password reset", () => {
       expect(withOld.ok).toBe(true);
     });
 
+    it("PRESET-10: a failed commit after the work sends nothing and passes the error on", async () => {
+      const error = new Error("the connection closed before COMMIT");
+      const { reset, accounts, mailer, attempts, logged } = setup({
+        wrapStore: (inner) => ({
+          ...inner,
+          async inOneStep<T>(work: (step: AccountStore) => Promise<T>) {
+            return inner.inOneStep<T>(async (step) => {
+              await work(step);
+              throw error;
+            });
+          },
+        }),
+      });
+      await accounts.register(ada);
+      await reset.request("ada@example.com");
+      const [token = ""] = tokensSentTo(mailer, "ada@example.com");
+      attempts.count = 0;
+
+      await expect(reset.confirm(token, newPassword)).rejects.toBe(error);
+      const withOld = await accounts.logIn(ada);
+
+      expect(attempts.count).toBe(0);
+      expect(logged).toEqual([]);
+      expect(withOld.ok).toBe(true);
+    });
+
     it("PRESET-10: a failing clear sends nothing; the retry sends once", async () => {
       const error = new Error("clearLoginFailures lost the database");
       const { reset, accounts, mailer, attempts, logged } = setup({
