@@ -209,5 +209,30 @@ test("RESET-5: the new password must follow the password rules", async ({
   expect(valid.status()).toBe(204);
 });
 
-test.fixme('RESET-6: a reset sends a "password changed" email', () =>
-  undefined);
+const changedSubject = "Your password was changed";
+
+test('RESET-6: a reset sends a "password changed" email', async ({
+  request,
+}) => {
+  const email = freshEmail();
+  await registerVerified(request, email);
+  const token = await resetToken(request, email);
+  // Each test has its own address, so "emptying" Ada's mailbox is counting
+  // only what arrives from here on.
+  const before = (await emailsTo(request, email)).length;
+  const newEmails = async () => (await emailsTo(request, email)).slice(before);
+
+  const first = await confirmReset(request, token, newPassword);
+  await expect.poll(async () => (await newEmails()).length).toBe(1);
+  const again = await confirmReset(request, token, "another valid password");
+  await settle(request);
+  const arrived = await newEmails();
+
+  expect(first.status()).toBe(204);
+  expect(again.status()).toBe(400);
+  expect(await errorCode(again)).toBe("invalid_token");
+  expect(arrived).toHaveLength(1);
+  expect(arrived[0]?.subject).toBe(changedSubject);
+  expect(arrived[0]?.text).not.toContain("http");
+  expect(arrived[0]?.text).not.toContain(token);
+});
