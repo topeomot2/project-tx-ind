@@ -96,6 +96,11 @@ export interface AccountStore {
   clearLoginFailures(email: string): Promise<void>;
 }
 
+/** Wrong passwords for one email that hold it back. */
+const maxLoginFailures = 5;
+/** How long a wrong password counts: 15 minutes. */
+const failureWindowMs = 15 * 60 * 1000;
+
 export interface Accounts {
   register(request: RegisterRequest): Promise<Result<User, "email_taken">>;
   logIn(
@@ -197,15 +202,26 @@ export function createAccounts({
       return { ok: true, value: toUser(stored) };
     },
     async logIn({ email, password }) {
-      const user = await store.findUserByEmail(email.toLowerCase());
+      const address = email.toLowerCase();
+      const held =
+        (await store.countLoginFailures(
+          address,
+          new Date(now().getTime() - failureWindowMs),
+        )) >= maxLoginFailures;
+      if (held) {
+        return { ok: false, code: "invalid_credentials" };
+      }
+      const user = await store.findUserByEmail(address);
       // Same hashing work for an unknown email, so timing does not tell.
       const matches = await verifyPassword(
         password,
         user?.passwordHash ?? (await dummyHash()),
       );
       if (user === undefined || !matches) {
+        await store.insertLoginFailure(address, now());
         return { ok: false, code: "invalid_credentials" };
       }
+      await store.clearLoginFailures(address);
       if (!user.emailVerified) {
         return { ok: false, code: "email_not_verified" };
       }

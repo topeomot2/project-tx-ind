@@ -465,4 +465,138 @@ describe("accounts and the name", () => {
     }
     expect(stored?.name).toBe("Ada Lovelace");
   });
+
+  describe("holding an email back", () => {
+    const grace = {
+      name: "Grace Hopper",
+      email: "grace@example.com",
+      password: "grace's right password",
+    };
+    const epoch = new Date("1970-01-01T00:00:00.000Z");
+
+    /** Like setup, with a spy on the password check and a moving clock. */
+    function holdSetup(start: string, verifyOnInsert = true) {
+      const clock = { now: new Date(start) };
+      const store = fakeAccountStore({ verifyOnInsert });
+      const checks: string[] = [];
+      const accounts = createAccounts({
+        store,
+        now: () => clock.now,
+        jwtSecret: secret,
+        passwords: {
+          hashPassword: testPasswords.hashPassword,
+          verifyPassword: (password, hash) => {
+            checks.push(password);
+            return testPasswords.verifyPassword(password, hash);
+          },
+        },
+      });
+      return { accounts, store, clock, checks };
+    }
+
+    async function wrong(accounts: Accounts, email: string, times: number) {
+      const results = [];
+      for (let i = 0; i < times; i++) {
+        results.push(await accounts.logIn({ email, password: "wrong" }));
+      }
+      return results;
+    }
+
+    it("ACC-25: five wrong passwords refuse the right one", async () => {
+      const { accounts, store, checks } = holdSetup("2026-12-21T12:00:00.000Z");
+      await accounts.register(ada);
+
+      const results = await wrong(accounts, ada.email, 5);
+      results.push(
+        await accounts.logIn({ email: ada.email, password: ada.password }),
+      );
+
+      expect(results).toEqual(
+        Array.from({ length: 6 }, () => ({
+          ok: false,
+          code: "invalid_credentials",
+        })),
+      );
+      expect(checks).toHaveLength(5);
+      expect(await store.countLoginFailures(ada.email, epoch)).toBe(5);
+    });
+
+    it("ACC-26: a failure stops counting after 15 minutes", async () => {
+      const { accounts, clock } = holdSetup("2026-12-21T12:00:00.000Z");
+      await accounts.register(ada);
+      await wrong(accounts, ada.email, 1);
+      clock.now = new Date("2026-12-21T12:05:00.000Z");
+      await wrong(accounts, ada.email, 4);
+
+      clock.now = new Date("2026-12-21T12:14:59.999Z");
+      const early = await accounts.logIn({
+        email: ada.email,
+        password: ada.password,
+      });
+      clock.now = new Date("2026-12-21T12:15:00.000Z");
+      const later = await accounts.logIn({
+        email: ada.email,
+        password: ada.password,
+      });
+
+      expect(early).toEqual({ ok: false, code: "invalid_credentials" });
+      expect(later.ok).toBe(true);
+      expect(
+        SessionSchema.parse(later.ok ? later.value : undefined),
+      ).toBeTruthy();
+    });
+
+    it("ACC-27: failures count by email, for any case and for an email with no account", async () => {
+      const { accounts, store } = holdSetup("2026-12-21T12:00:00.000Z");
+      await accounts.register(ada);
+      await accounts.register(grace);
+      await wrong(accounts, "ADA@Example.com", 5);
+      await wrong(accounts, "nobody@example.com", 5);
+
+      const adaRight = await accounts.logIn({
+        email: ada.email,
+        password: ada.password,
+      });
+      const graceRight = await accounts.logIn({
+        email: grace.email,
+        password: grace.password,
+      });
+      const nobody = await accounts.logIn({
+        email: "nobody@example.com",
+        password: "anything",
+      });
+
+      expect(adaRight).toEqual({ ok: false, code: "invalid_credentials" });
+      expect(graceRight.ok).toBe(true);
+      expect(nobody).toEqual({ ok: false, code: "invalid_credentials" });
+      expect(await store.countLoginFailures("nobody@example.com", epoch)).toBe(
+        5,
+      );
+    });
+
+    it("ACC-28: a right password clears the failures", async () => {
+      const sequence = async (accounts: Accounts, who: typeof ada) => {
+        await accounts.register(who);
+        const out = [];
+        for (let i = 0; i < 2; i++) {
+          await wrong(accounts, who.email, 4);
+          out.push(
+            await accounts.logIn({ email: who.email, password: who.password }),
+          );
+        }
+        return out;
+      };
+      const verified = holdSetup("2026-12-21T12:00:00.000Z", true);
+      const unverified = holdSetup("2026-12-21T12:00:00.000Z", false);
+
+      const adaAnswers = await sequence(verified.accounts, ada);
+      const graceAnswers = await sequence(unverified.accounts, grace);
+
+      expect(adaAnswers.map((r) => r.ok)).toEqual([true, true]);
+      expect(graceAnswers).toEqual([
+        { ok: false, code: "email_not_verified" },
+        { ok: false, code: "email_not_verified" },
+      ]);
+    });
+  });
 });
