@@ -5,6 +5,7 @@ import { createApp } from "./app.ts";
 import { createPostgresDb } from "./db.ts";
 import { parseEnv } from "./env.ts";
 import { createSmtpMailer } from "./mailer.ts";
+import { createPasswordReset } from "./password-reset.ts";
 import { createPasswordHasher, productionSettings } from "./password.ts";
 import { createVerification } from "./verification.ts";
 
@@ -12,11 +13,12 @@ const env = parseEnv(process.env);
 const db = createPostgresDb(env.DATABASE_URL);
 const store = createPostgresAccountStore(env.DATABASE_URL);
 await store.migrate();
+const passwords = createPasswordHasher(productionSettings);
 const accounts = createAccounts({
   store,
   now: () => new Date(),
   jwtSecret: env.JWT_SECRET,
-  passwords: createPasswordHasher(productionSettings),
+  passwords,
 });
 
 const mailer = createSmtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM });
@@ -26,6 +28,13 @@ const verification = createVerification({
   now: () => new Date(),
   webUrl: env.WEB_URL.replace(/\/+$/, ""),
 });
+const passwordReset = createPasswordReset({
+  store,
+  mailer,
+  now: () => new Date(),
+  webUrl: env.WEB_URL.replace(/\/+$/, ""),
+  passwords,
+});
 
 const server = serve(
   {
@@ -33,6 +42,7 @@ const server = serve(
       db,
       accounts,
       verification,
+      passwordReset,
       webOrigins: env.WEB_ORIGINS,
     }).fetch,
     port: env.PORT,

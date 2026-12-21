@@ -1,7 +1,7 @@
 ---
 id: USER
 status: approved
-issue: 100
+issue: 105
 contracts:
   [
     ApiError,
@@ -196,7 +196,8 @@ When 15 minutes have passed, Ada can log in again; that is checked in `specs/mod
 
 ## Out of scope
 
-- Password reset by email, email verification.
+- Password reset by email is its own spec:
+  `specs/product/password-reset.md`.
 - Ending one session only: logging out ends them all (USER-13).
 - Email verification is its own spec:
   `specs/product/email-verification.md`.

@@ -1,7 +1,7 @@
 ---
 id: ACC
 status: approved
-issue: 100
+issue: 105
 contracts:
   [
     RegisterRequest,
@@ -77,6 +77,8 @@ Everything a caller must know to use this module. Tests use only this.
 | `insertLoginFailure(email, at)`                                                 | Stores one failed login for `email` (already lowercased) at `at`                                                                                                                                                                                                                    |
 | `countLoginFailures(email, since)`                                              | The number of failures stored for `email` whose time is later than `since`                                                                                                                                                                                                          |
 | `clearLoginFailures(email)`                                                     | Deletes every failure stored for `email`; other emails keep theirs                                                                                                                                                                                                                  |
+| `insertPasswordReset({ userId, tokenHash, expiresAt })`                         | Stores one reset link (`password-reset.md`)                                                                                                                                                                                                                                         |
+| `takePasswordReset(tokenHash)`                                                  | If the link is stored, deletes it and every other reset link of the same user, and returns `{ userId, expiresAt }`; otherwise `undefined`                                                                                                                                           |
 
 Rules a caller can rely on:
 

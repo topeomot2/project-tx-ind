@@ -1,7 +1,7 @@
 ---
 id: UCON
 status: approved
-issue: 94
+issue: 105
 contracts:
   [
     RegisterRequest,
@@ -14,6 +14,8 @@ contracts:
     AboutMe,
     UpdateAboutMeRequest,
     UpdateNameRequest,
+    RequestPasswordResetRequest,
+    ResetPasswordRequest,
   ]
 ---
 
@@ -34,22 +36,24 @@ Everything a caller must know to use this module. Tests use only this.
 
 ### Exports
 
-| Export                            | Kind   | Summary                                    |
-| --------------------------------- | ------ | ------------------------------------------ |
-| `NameSchema`                      | schema | A user's display name                      |
-| `EmailSchema`                     | schema | An email address, at most 254 characters   |
-| `PasswordSchema`                  | schema | A password that follows the password rules |
-| `RegisterRequestSchema`           | schema | Body of `POST /users`                      |
-| `UserSchema`                      | schema | A user as the api shows it                 |
-| `LogInRequestSchema`              | schema | Body of `POST /sessions`                   |
-| `SessionSchema`                   | schema | Body of a successful log in                |
-| `ChangePasswordRequestSchema`     | schema | Body of `PUT /users/me/password`           |
-| `VerifyEmailRequestSchema`        | schema | Body of `POST /email-verifications`        |
-| `ResendVerificationRequestSchema` | schema | Body of `POST /email-verifications/resend` |
-| `AboutMeTextSchema`               | schema | An About Me, as text                       |
-| `AboutMeSchema`                   | schema | Body of a `/users/me/about` answer         |
-| `UpdateAboutMeRequestSchema`      | schema | Body of `PUT /users/me/about`              |
-| `UpdateNameRequestSchema`         | schema | Body of `PUT /users/me/name`               |
+| Export                              | Kind   | Summary                                    |
+| ----------------------------------- | ------ | ------------------------------------------ |
+| `NameSchema`                        | schema | A user's display name                      |
+| `EmailSchema`                       | schema | An email address, at most 254 characters   |
+| `PasswordSchema`                    | schema | A password that follows the password rules |
+| `RegisterRequestSchema`             | schema | Body of `POST /users`                      |
+| `UserSchema`                        | schema | A user as the api shows it                 |
+| `LogInRequestSchema`                | schema | Body of `POST /sessions`                   |
+| `SessionSchema`                     | schema | Body of a successful log in                |
+| `ChangePasswordRequestSchema`       | schema | Body of `PUT /users/me/password`           |
+| `VerifyEmailRequestSchema`          | schema | Body of `POST /email-verifications`        |
+| `ResendVerificationRequestSchema`   | schema | Body of `POST /email-verifications/resend` |
+| `AboutMeTextSchema`                 | schema | An About Me, as text                       |
+| `AboutMeSchema`                     | schema | Body of a `/users/me/about` answer         |
+| `UpdateAboutMeRequestSchema`        | schema | Body of `PUT /users/me/about`              |
+| `UpdateNameRequestSchema`           | schema | Body of `PUT /users/me/name`               |
+| `RequestPasswordResetRequestSchema` | schema | Body of `POST /password-resets`            |
+| `ResetPasswordRequestSchema`        | schema | Body of `POST /password-resets/confirm`    |
 
 Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 `NameSchema`, `EmailSchema`, `PasswordSchema` and `AboutMeTextSchema`.
@@ -84,6 +88,7 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 - `VerifyEmailRequest` is `{ token }`: any non-empty string up to 512
   characters; the api decides whether it is a real token.
 - `ResendVerificationRequest` is `{ email }`, an `Email`.
+- `RequestPasswordResetRequest` is `{ email }`, an `Email`. `ResetPasswordRequest` is `{ token, password }`: `token` a string of 1 to 512 characters (the api decides if it is real), `password` a `Password`. Both are strict objects: extra keys are refused.
 
 ### Error modes
 
@@ -198,6 +203,16 @@ Each schema `XSchema` has a type `X = z.infer<typeof XSchema>`, except
 
 - **Input:** `{ name: "  Ada King  " }`; `{ name: "" }`; `{ name: "   " }`; a name of 100 `"a"`s; of 101 `"a"`s; `{}`; `{ name: "Eve" }` plus `email: "eve@example.com"`
 - **Expected:** valid with name `"Ada King"`; invalid; invalid; valid; invalid; invalid; invalid
+
+### UCON-21: RequestPasswordResetRequest needs an email
+
+- **Input:** `{ email: "ada@example.com" }`; `{}`; `{ email: "not an email" }`; `{ email: "ada@example.com", password: "x" }`
+- **Expected:** parses; refused; refused; refused
+
+### UCON-22: ResetPasswordRequest needs a token and a valid password
+
+- **Input:** `{ token: "k", password: <15 characters> }`; `{ token: "", password: <15 characters> }`; `{ token: <513 characters>, password: <15 characters> }`; `{ token: "k", password: <14 characters> }`; `{ token: "k" }`
+- **Expected:** parses; refused; refused; refused; refused
 
 ### UCON-20: Name and About Me refuse a null character and no other control character
 

@@ -99,6 +99,25 @@ export interface AccountStore {
   countLoginFailures(email: string, since: Date): Promise<number>;
   /** Deletes every failure stored for `email`; other emails keep theirs. */
   clearLoginFailures(email: string): Promise<void>;
+  /** Stores one password reset link, by the hash of its token. */
+  insertPasswordReset(reset: {
+    userId: string;
+    tokenHash: string;
+    expiresAt: Date;
+  }): Promise<void>;
+  /**
+   * If the link is stored, deletes it and every other reset link of the
+   * same user, and returns it; otherwise undefined.
+   */
+  takePasswordReset(
+    tokenHash: string,
+  ): Promise<{ userId: string; expiresAt: Date } | undefined>;
+  /**
+   * Runs `work` against the store as one step: if it throws, nothing it
+   * wrote is kept. A password reset uses it, so a failure part way never
+   * leaves the link used up with the old password still in place.
+   */
+  inOneStep<T>(work: (store: AccountStore) => Promise<T>): Promise<T>;
 }
 
 export interface Accounts {

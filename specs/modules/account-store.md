@@ -1,7 +1,7 @@
 ---
 id: STORE
 status: approved
-issue: 100
+issue: 105
 contracts: []
 ---
 
@@ -13,8 +13,8 @@ and the table definitions in `apps/api/migrations/`
 ## Purpose
 
 Fills the `AccountStore` seam (see `specs/modules/accounts.md`) with a
-Postgres `users` table, an `email_verifications` table and a
-`login_failures` table, and creates
+Postgres `users` table, an `email_verifications` table, a
+`login_failures` table and a `password_resets` table, and creates
 them. Knows nothing about passwords,
 tokens or HTTP: it stores the hash it is given.
 
@@ -45,6 +45,7 @@ next number. `migrationOrder` is in `apps/api/src/migrations.ts`.
   expired, so the `email_verifications` table does not only grow.
 - Every `AccountStore` method behaves as `accounts.md` says.
 - A new table `login_failures` (`email text not null`, `at timestamptz not null`, an index on `(email, at)`), added by `0005_login_failures.sql`. It has no foreign key: an email with no account has failures too.
+- A new table `password_resets` (`token_hash text primary key`, `user_id uuid not null references users (id) on delete cascade`, `expires_at timestamptz not null`), added by `0006_password_resets.sql`.
 
 ### Error modes
 
@@ -188,6 +189,21 @@ each other.
 - **Input:** `migrate` on an empty database, and again on the database STORE-14 upgrades
 - **Expected:** a `login_failures` table with columns `email` and `at` in both; STORE-19 and STORE-20 pass on each
 
+### STORE-22: A reset link is taken once, with every other link of its user
+
+- **Input:** users `a` and `b`; reset links `a1` and `a2` for `a`, `b1` for `b`; `takePasswordReset("a1")`, then `"a1"`, `"a2"`, `"b1"`
+- **Expected:** `{ userId: a, expiresAt }` with the stored `expiresAt`; `undefined`; `undefined`; `{ userId: b, expiresAt }`
+
+### STORE-23: Taking an unknown link changes nothing
+
+- **Input:** a reset link `a1` for `a`; `takePasswordReset("unknown")`, then `takePasswordReset("a1")`
+- **Expected:** `undefined`; `{ userId: a, expiresAt }`
+
+### STORE-24: Migrate creates the password resets table
+
+- **Input:** `migrate` on an empty database, and again on the database STORE-14 upgrades
+- **Expected:** a `password_resets` table with columns `token_hash`, `user_id` and `expires_at` in both; STORE-22 and STORE-23 pass on each
+
 ## Safeguards
 
 - No `create table`, `alter table` or `add column` is left in `apps/api/src/`: review checks it by hand, and the Owner review `database` rule now matches `apps/*/migrations/**` by path.
@@ -206,3 +222,4 @@ each other.
 - None for issue #55.
 - None for issue #87.
 - None for issue #100.
+- None for issue #105.

@@ -509,6 +509,60 @@ describe("Postgres account store", () => {
       ["at", "email"],
     ]);
   });
+
+  it("STORE-22: a reset link is taken once, with every other link of its user", async () => {
+    await expectResetTakenWithItsUsersLinks(store, "store22");
+  });
+
+  it("STORE-23: taking an unknown link changes nothing", async () => {
+    await expectUnknownResetChangesNothing(store, "store23");
+  });
+
+  it("STORE-24: migrate creates the password resets table", async () => {
+    const emptyUrl = await freshDatabase("store24_empty");
+    const olderUrl = await freshDatabase("store24_older");
+    // The older users table STORE-14 upgrades.
+    const older = postgres(olderUrl, { max: 1, onnotice: () => undefined });
+    await older`
+      create table users (
+        id uuid primary key default gen_random_uuid(),
+        name text not null,
+        email text not null unique,
+        password_hash text not null,
+        token_version integer not null default 0
+      )
+    `;
+    await older.end({ timeout: 5 });
+    const columns: string[][] = [];
+
+    for (const [name, url] of [
+      ["store24_empty", emptyUrl],
+      ["store24_older", olderUrl],
+    ] as const) {
+      const migrated = createPostgresAccountStore(url);
+      try {
+        await migrated.migrate();
+        const sql = postgres(url, { max: 1, onnotice: () => undefined });
+        const rows = await sql<{ column_name: string }[]>`
+          select column_name from information_schema.columns
+          where table_name = 'password_resets'
+          order by column_name
+        `;
+        await sql.end({ timeout: 5 });
+        columns.push(rows.map((row) => row.column_name));
+        await expectResetTakenWithItsUsersLinks(migrated, name);
+        await expectUnknownResetChangesNothing(migrated, name);
+      } finally {
+        await migrated.close();
+        await dropDatabase(name);
+      }
+    }
+
+    expect(columns).toEqual([
+      ["expires_at", "token_hash", "user_id"],
+      ["expires_at", "token_hash", "user_id"],
+    ]);
+  });
 });
 
 /**
@@ -562,4 +616,78 @@ async function expectClearingOneEmailOnly(
   const kept = await store.countLoginFailures(b, longBefore);
 
   expect([left, kept]).toEqual([0, 2]);
+}
+
+/** Inserts a user whose email starts with `prefix`, and returns its id. */
+async function insertResetUser(
+  store: PostgresAccountStore,
+  prefix: string,
+  who: string,
+): Promise<string> {
+  const inserted = await store.insertUser({
+    name: `Reset ${who}`,
+    email: `${prefix}-reset-${who}@example.com`,
+    passwordHash: "h1",
+  });
+  if (inserted === "email_taken") {
+    throw new Error(`setup: ${prefix} ${who} taken`);
+  }
+  return inserted.id;
+}
+
+/** STORE-22 against any migrated store. */
+async function expectResetTakenWithItsUsersLinks(
+  store: PostgresAccountStore,
+  prefix: string,
+) {
+  const a = await insertResetUser(store, prefix, "a");
+  const b = await insertResetUser(store, prefix, "b");
+  const a1Expires = new Date("2026-12-21T13:00:00.000Z");
+  const a2Expires = new Date("2026-12-21T13:30:00.000Z");
+  const b1Expires = new Date("2026-12-21T14:00:00.000Z");
+  await store.insertPasswordReset({
+    userId: a,
+    tokenHash: `${prefix}-a1`,
+    expiresAt: a1Expires,
+  });
+  await store.insertPasswordReset({
+    userId: a,
+    tokenHash: `${prefix}-a2`,
+    expiresAt: a2Expires,
+  });
+  await store.insertPasswordReset({
+    userId: b,
+    tokenHash: `${prefix}-b1`,
+    expiresAt: b1Expires,
+  });
+
+  const first = await store.takePasswordReset(`${prefix}-a1`);
+  const again = await store.takePasswordReset(`${prefix}-a1`);
+  const other = await store.takePasswordReset(`${prefix}-a2`);
+  const otherUsers = await store.takePasswordReset(`${prefix}-b1`);
+
+  expect(first).toEqual({ userId: a, expiresAt: a1Expires });
+  expect(again).toBeUndefined();
+  expect(other).toBeUndefined();
+  expect(otherUsers).toEqual({ userId: b, expiresAt: b1Expires });
+}
+
+/** STORE-23 against any migrated store. */
+async function expectUnknownResetChangesNothing(
+  store: PostgresAccountStore,
+  prefix: string,
+) {
+  const a = await insertResetUser(store, prefix, "unknown-a");
+  const expiresAt = new Date("2026-12-21T13:00:00.000Z");
+  await store.insertPasswordReset({
+    userId: a,
+    tokenHash: `${prefix}-unknown-a1`,
+    expiresAt,
+  });
+
+  const unknown = await store.takePasswordReset(`${prefix}-unknown`);
+  const known = await store.takePasswordReset(`${prefix}-unknown-a1`);
+
+  expect(unknown).toBeUndefined();
+  expect(known).toEqual({ userId: a, expiresAt });
 }
