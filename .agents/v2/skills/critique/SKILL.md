@@ -53,13 +53,29 @@ value:
      a request refused by the limit itself)
    - a stale tab, session or pending save overwriting newer state
    - a missing side effect, or one that also runs when it must not
-2. **Missing requirements.** An acceptance point, or a case the issue
+2. **Failure paths.** Reviews catch these late because the plan gives
+   them a line or none. For every step that can fail (a database write, an
+   email, a call out), ask three questions, and report each "no" as
+   `missing` (or `other` if the plan rules it the wrong way):
+   - **One step?** When a step writes more than once (takes a token, then
+     changes a password, then clears a counter), does the plan say all of
+     it happens in one transaction, so a failure part way leaves nothing
+     half done? If a write is used up first, can the user retry?
+   - **What is logged?** When the plan logs or passes on an error, can that
+     error hold personal data (an email address in an SMTP refusal, a
+     token, a password)? The plan should name what is logged.
+   - **What does the caller see?** Can a failure give a different status,
+     body or timing for one case than another where the issue says they
+     must look the same (a known and an unknown account)? Think of the
+     store refusing writes, the mailer refusing, and a timeout, not only a
+     wrong input.
+3. **Missing requirements.** An acceptance point, or a case the issue
    clearly implies (Review Focus is where the planner looked), with no
    requirement or safeguard that pins it. Category `missing`.
-3. **Wrong values.** An expected value, limit, status, error code or
+4. **Wrong values.** An expected value, limit, status, error code or
    message that differs from the issue or an approved spec. Category
    `wrong-value`.
-4. **Anything else that would make the implementer build the wrong thing**:
+5. **Anything else that would make the implementer build the wrong thing**:
    a contract that cannot express a required case, a task order that
    cannot go green, a `what` ruling that took the wider reading. Category
    `other`.

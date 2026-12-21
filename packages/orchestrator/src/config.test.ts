@@ -17,7 +17,12 @@ describe("factory.json", () => {
     expect(minBlockerConfidence).toBe(0.8);
     expect(settings).toMatchObject({
       autonomy: "review",
-      effort: "medium",
+      effort: {
+        planner: "high",
+        critic: "medium",
+        implementer: "medium",
+        reviewer: "medium",
+      },
       minutes: 120,
       budgetUsd: 25,
     });
@@ -46,6 +51,27 @@ describe("factory.json", () => {
     expect(same("planner", "critic")).toThrow("critic and planner");
     expect(same("implementer", "reviewer")).toThrow("reviewer and implementer");
     expect(same("planner", "reviewer")).not.toThrow();
+  });
+
+  it("takes one effort for every role, or one per role", () => {
+    expect(parseFactory(manifest({ effort: "high" })).settings.effort).toEqual({
+      planner: "high",
+      critic: "high",
+      implementer: "high",
+      reviewer: "high",
+    });
+    expect(
+      parseFactory(manifest({ effort: { critic: "xhigh" } })).settings.effort,
+    ).toEqual({
+      planner: "high",
+      critic: "xhigh",
+      implementer: "medium",
+      reviewer: "medium",
+    });
+    expect(() =>
+      parseFactory(manifest({ effort: { judge: "high" } })),
+    ).toThrow();
+    expect(() => parseFactory(manifest({ effort: "extreme" }))).toThrow();
   });
 
   it("refuses the old two-planner settings", () => {

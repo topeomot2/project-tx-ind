@@ -34,6 +34,11 @@ so it does not share their blind spots. Codex is pinned in this package's depend
 (`FACTORY_CODEX` names another), and reaches the model only through the
 broker's `/openai` proxy, with the agents' token as its key.
 
+Effort is set per role (`effort` in factory.json: one level for all, or
+`{ planner, critic, implementer, reviewer }`). Unset, the planner runs at
+high and the rest at medium: planning is a small share of the work, and a
+plan mistake costs a whole loop.
+
 One planner writes the plan and lands its specs, contracts and stubs. Every
 requirement has a Kills line: the wrong implementations its tests must fail.
 The critic reads the landed plan once, before any code exists, and the

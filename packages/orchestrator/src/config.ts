@@ -21,6 +21,29 @@ export type Autonomy = z.infer<typeof AutonomySchema>;
 
 const model = z.string().min(1);
 
+const level = z.enum(["low", "medium", "high", "xhigh", "max"]);
+export type Effort = z.infer<typeof level>;
+
+/**
+ * How hard each role thinks: one level for all, or one per role. Unset,
+ * the planner thinks hard and the rest at medium: planning is a small
+ * share of the work, and a mistake there costs a whole loop.
+ */
+const efforts = z.union([
+  level.transform((all) => ({
+    planner: all,
+    critic: all,
+    implementer: all,
+    reviewer: all,
+  })),
+  z.strictObject({
+    planner: level.default("high"),
+    critic: level.default("medium"),
+    implementer: level.default("medium"),
+    reviewer: level.default("medium"),
+  }),
+]);
+
 const SettingsSchema = z.strictObject({
   autonomy: AutonomySchema.default("review"),
   /** Caps on what box.ts works out; they only lower it. */
@@ -40,8 +63,8 @@ const SettingsSchema = z.strictObject({
       reviewer: model.default("gpt-6.2-sol"),
     })
     .prefault({}),
-  /** How hard every agent thinks. Unset, it would differ per model. */
-  effort: z.enum(["low", "medium", "high", "xhigh", "max"]).default("medium"),
+  /** How hard each agent thinks. Unset, it would differ per model. */
+  effort: efforts.prefault({}),
   /** Per attempt; a `time:` or `budget:` label replaces the first two. */
   minutes: z.number().int().positive().default(120),
   budgetUsd: z.number().positive().default(25),
