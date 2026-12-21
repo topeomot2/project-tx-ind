@@ -1,10 +1,16 @@
 // The password reset routes over a fake PasswordReset, so the HTTP layer is
 // checked without a database or a mailer. RESET-1 to RESET-5 check the same
-// routes end to end; these add what they cannot reach. No requirement IDs.
+// routes end to end; these add what they cannot reach.
 import { ApiErrorSchema } from "@repo/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Accounts } from "./accounts.ts";
+import { createAccounts } from "./accounts.ts";
 import { createApp } from "./app.ts";
+import type { Mailer } from "./mailer.ts";
+import { createPasswordReset } from "./password-reset.ts";
+import { fakeAccountStore } from "./testing/fake-account-store.ts";
+import { fakeMailer } from "./testing/fake-mailer.ts";
+import { testPasswords } from "./testing/test-passwords.ts";
 import type { PasswordReset } from "./password-reset.ts";
 import type { Verification } from "./verification.ts";
 
@@ -159,5 +165,80 @@ describe("password reset routes", () => {
       post("/password-resets", { email: "ada@example.com" }),
     );
     expect(response.status).toBe(404);
+  });
+});
+
+describe("RESET-6: the password changed email over HTTP", () => {
+  it("RESET-6: confirm waits for the send, answers 204 after SMTP refuses it, and the new password works", async () => {
+    const store = fakeAccountStore({ verifyOnInsert: true });
+    const now = () => new Date("2026-12-21T12:00:00.000Z");
+    const base = fakeMailer();
+    let attempts = 0;
+    let refuse: (reason: unknown) => void = () => undefined;
+    let hold = false;
+    const mailer = {
+      send: (email: Parameters<Mailer["send"]>[0]) => {
+        if (!hold) return base.send(email);
+        attempts += 1;
+        return new Promise<void>((_resolve, reject) => {
+          refuse = reject;
+        });
+      },
+    };
+    const realAccounts = createAccounts({
+      store,
+      now,
+      jwtSecret: "test-secret-that-is-at-least-32-characters",
+      passwords: testPasswords,
+    });
+    const passwordReset = createPasswordReset({
+      store,
+      mailer,
+      now,
+      webUrl: "http://web.test",
+      log: () => undefined,
+      passwords: testPasswords,
+    });
+    const app = createApp({
+      db: { isReachable: () => Promise.resolve(true), close: unused },
+      accounts: realAccounts,
+      verification,
+      passwordReset,
+      webOrigins: [],
+    });
+    const ada = { name: "Ada", email: "ada@example.com", password };
+    await realAccounts.register(ada);
+    await passwordReset.request(ada.email);
+    const link = base.sent.at(-1)?.text.match(/token=([^\s]+)/)?.[1] ?? "";
+    hold = true;
+
+    let status: number | undefined;
+    const pending = Promise.resolve(
+      app.request(
+        "/password-resets/confirm",
+        post("/password-resets/confirm", {
+          token: link,
+          password: "another valid one",
+        }),
+      ),
+    ).then((response) => {
+      status = response.status;
+      return response;
+    });
+    await vi.waitFor(() => {
+      expect(attempts).toBe(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const whileHeld = status;
+    refuse(new Error("554 refused"));
+    const response = await pending;
+    const withNew = await app.request(
+      "/sessions",
+      post("/sessions", { email: ada.email, password: "another valid one" }),
+    );
+
+    expect(whileHeld).toBeUndefined();
+    expect(response.status).toBe(204);
+    expect(withNew.status).toBe(200);
   });
 });

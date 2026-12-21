@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SessionSchema } from "@repo/contracts";
 import { createAccounts, type AccountStore } from "./accounts.ts";
 import type { Mailer } from "./mailer.ts";
@@ -469,47 +469,70 @@ describe("password reset", () => {
   });
 
   describe("PRESET-11: a failed email does not undo the reset", () => {
-    it("PRESET-11: an Error from the mailer is logged by name only", async () => {
-      const { reset, accounts, mailer, attempts, logged, behaviour } = setup();
+    /** Confirms while the mailer holds the send, then refuses it with `reason`. */
+    async function confirmWhileHeld(reason: unknown) {
+      const parts = setup();
+      const { reset, accounts, mailer, attempts, logged, behaviour } = parts;
       await accounts.register(ada);
       await reset.request("ada@example.com");
       const [token = ""] = tokensSentTo(mailer, "ada@example.com");
       attempts.count = 0;
-      behaviour.send = () => {
-        const error = new Error("554 refused ada@example.com");
-        error.name = "MailRejected";
-        return Promise.reject(error);
-      };
+      let refuse: (reason: unknown) => void = () => undefined;
+      behaviour.send = () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = reject;
+        });
 
-      const result = await reset.confirm(token, newPassword);
+      let settled = false;
+      const pending = reset.confirm(token, newPassword).finally(() => {
+        settled = true;
+      });
+      await vi.waitFor(() => {
+        expect(attempts.count).toBe(1);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const settledWhileHeld = settled;
+      const loggedWhileHeld = [...logged];
+      refuse(reason);
+      const result = await pending;
       const withNew = await accounts.logIn({ ...ada, password: newPassword });
       const withOld = await accounts.logIn(ada);
+      return {
+        settledWhileHeld,
+        loggedWhileHeld,
+        result,
+        withNew,
+        withOld,
+        attempts,
+        logged,
+      };
+    }
 
-      expect(result).toEqual({ ok: true, value: null });
-      expect(withNew.ok).toBe(true);
-      expect(withOld).toEqual({ ok: false, code: "invalid_credentials" });
-      expect(attempts.count).toBe(1);
-      expect(logged).toEqual(["A password changed email failed: MailRejected"]);
+    it("PRESET-11: an Error from the mailer is logged by name only", async () => {
+      const error = new Error("554 refused ada@example.com");
+      error.name = "MailRejected";
+
+      const run = await confirmWhileHeld(error);
+
+      expect(run.settledWhileHeld).toBe(false);
+      expect(run.loggedWhileHeld).toEqual([]);
+      expect(run.result).toEqual({ ok: true, value: null });
+      expect(run.withNew.ok).toBe(true);
+      expect(run.withOld).toEqual({ ok: false, code: "invalid_credentials" });
+      expect(run.attempts.count).toBe(1);
+      expect(run.logged).toEqual([
+        "A password changed email failed: MailRejected",
+      ]);
     });
 
     it("PRESET-11: a thrown non-Error is logged as unknown error", async () => {
-      const { reset, accounts, mailer, attempts, logged, behaviour } = setup();
-      await accounts.register(ada);
-      await reset.request("ada@example.com");
-      const [token = ""] = tokensSentTo(mailer, "ada@example.com");
-      attempts.count = 0;
-      behaviour.send = () => {
-        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a library may reject with a non-Error
-        return Promise.reject("ada@example.com refused");
-      };
+      const run = await confirmWhileHeld("ada@example.com refused");
 
-      const result = await reset.confirm(token, newPassword);
-      const withNew = await accounts.logIn({ ...ada, password: newPassword });
-
-      expect(result).toEqual({ ok: true, value: null });
-      expect(withNew.ok).toBe(true);
-      expect(attempts.count).toBe(1);
-      expect(logged).toEqual([
+      expect(run.settledWhileHeld).toBe(false);
+      expect(run.result).toEqual({ ok: true, value: null });
+      expect(run.withNew.ok).toBe(true);
+      expect(run.attempts.count).toBe(1);
+      expect(run.logged).toEqual([
         "A password changed email failed: unknown error",
       ]);
     });
