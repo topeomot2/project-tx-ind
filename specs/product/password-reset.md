@@ -1,7 +1,7 @@
 ---
 id: RESET
 status: approved
-issue: 105
+issue: 113
 contracts: [ApiError, RequestPasswordResetRequest, ResetPasswordRequest]
 ---
 
@@ -45,13 +45,18 @@ A **reset link** is the web app's address `<WEB_URL>/reset-password?token=<token
 - **When** a caller confirms with `K` and a password shorter than 15 characters, then with `K` and a valid password
 - **Then** the first gets status `400` and an `ApiError` with `code: "validation_failed"`, and the old password still logs in; the second gets `204`
 
+### RESET-6: A reset sends a "password changed" email [draft]
+
+- **Given** Ada got a reset link with token `K`, and the mail catcher is then emptied
+- **When** a caller confirms with `K` and a valid new password, then confirms with `K` again
+- **Then** the first gets `204`, and Ada's mailbox holds exactly one new email: to `ada@example.com`, subject `"Your password was changed"`, whose text holds no `http` address and not `K`; the second gets `400 invalid_token` and no further email arrives
+
 Links expire an hour after they are sent; that is checked in `specs/modules/password-reset.md`, because an E2E test cannot wait an hour.
 
 ## Out of scope
 
 - The web pages ("Forgot password?" and `/reset-password`): separate work. Until then the emailed link reaches a page the web app does not have yet.
 - A limit on how often a reset can be asked for, like VERIFY-7's: separate work.
-- An email telling the user their password was changed: separate work.
 - Verifying the email: a reset works for unverified users too, and does not verify them.
 
 ## Safeguards
@@ -70,4 +75,4 @@ Proposed answers, approved with issue #105:
 - Asking for a reset has no limit yet. A limit like VERIFY-7's is separate work.
 - Resetting clears the email's login failures (#100), so a user held back by wrong guesses can get back in.
 - The web pages ("Forgot password?" and `/reset-password`) are separate work. Until then the emailed link reaches a page the web app does not have yet.
-- No email tells the user their password was changed; that is separate work.
+- No email tells the user their password was changed; that is separate work. (Since #113: one does, RESET-6.)
