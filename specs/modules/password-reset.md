@@ -99,17 +99,17 @@ Unit tests use the shared in-memory store, a fake mailer, the cheap `testPasswor
 - **Input:** `request`, then `confirm` with the emailed token and `"a brand new password"`, recording every value the store receives
 - **Expected:** no recorded value contains the token or the password
 
-### PRESET-9: A successful confirm emails the user once, without the link [draft]
+### PRESET-9: A successful confirm emails the user once, without the link
 
 - **Input:** Ada (stored as `ada@example.com`) and Grace registered; Ada asks for a reset; the fake mailer is cleared; `confirm(<token>, "a brand new password")`
 - **Expected:** `ok`; exactly one email, to `ada@example.com`, subject `"Your password was changed"`; its text contains neither `http`, nor the token, nor `"a brand new password"`; no email to Grace
 
-### PRESET-10: No email when nothing changed [draft]
+### PRESET-10: No email when nothing changed
 
 - **Input:** `confirm("never-sent", …)`; `confirm` with a token past its expiry; `confirm` with a valid token while the store rejects `setPasswordHash`
 - **Expected:** `invalid_token`, `invalid_token`, and a rejection; the fake mailer received no "password changed" email in any of them; the old password still logs in after the third
 
-### PRESET-11: A failed "password changed" email does not undo the reset [draft]
+### PRESET-11: A failed "password changed" email does not undo the reset
 
 - **Input:** Ada asks for a reset; the mailer then rejects every send with an error whose `name` is `"MailRejected"` and whose message holds `ada@example.com`; `confirm(<token>, "a brand new password")`
 - **Expected:** `ok`; the new password logs in and the old one does not; `log` was called exactly once, with `"A password changed email failed: MailRejected"`, which does not contain `ada@example.com`
