@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import type { Role, Settings } from "./config.ts";
+import type { Effort, Role } from "./config.ts";
 import { abortReason, Blocked, messageOf, Transient } from "./errors.ts";
 import type { ProcessGroup } from "./processes.ts";
 import type { Prompt } from "./prompts.ts";
@@ -57,7 +57,7 @@ export interface AgentRun {
   role: Role;
   model: string;
   prompt: Prompt;
-  effort: Settings["effort"];
+  effort: Effort;
   cwd: string;
   /** The session's whole environment, with the broker's agent token in it. */
   env: Record<string, string>;

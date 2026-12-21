@@ -145,7 +145,7 @@ export async function openTask(
       const session: AgentRun = {
         role,
         model,
-        effort: factory.settings.effort,
+        effort: factory.settings.effort[role],
         prompt: buildPrompt(env.repoDir, role, { facts, data }),
         cwd: worktree.path,
         env: {
