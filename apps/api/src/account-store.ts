@@ -142,11 +142,30 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
         return true;
       });
     },
-    insertPasswordReset() {
-      throw new Error("NotImplemented");
+    async insertPasswordReset({ userId, tokenHash, expiresAt }) {
+      await sql`
+        insert into password_resets (token_hash, user_id, expires_at)
+        values (${tokenHash}, ${userId}, ${expiresAt})
+      `;
     },
-    takePasswordReset() {
-      throw new Error("NotImplemented");
+    async takePasswordReset(tokenHash) {
+      // One statement: the link and every other link of its user go together.
+      const [row] = await sql<{ user_id: string; expires_at: Date }[]>`
+        with taken as (
+          select user_id, expires_at from password_resets
+          where token_hash = ${tokenHash}
+        ),
+        deleted as (
+          delete from password_resets
+          where user_id in (select user_id from taken)
+          returning token_hash
+        )
+        select taken.user_id, taken.expires_at from taken
+        where exists (
+          select 1 from deleted where deleted.token_hash = ${tokenHash}
+        )
+      `;
+      return row && { userId: row.user_id, expiresAt: row.expires_at };
     },
     async takeVerification(tokenHash) {
       const [row] = await sql<{ user_id: string; expires_at: Date }[]>`
