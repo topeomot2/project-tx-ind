@@ -82,8 +82,9 @@ async function atomically<T>(
 function inTransaction(tx: postgres.TransactionSql): AccountStore {
   return {
     ...queries(tx),
-    // Already one step: the outer transaction covers it.
-    inOneStep: (work) => work(inTransaction(tx)),
+    // A savepoint: if work throws, its writes go even when the caller
+    // catches the error and the outer transaction commits.
+    inOneStep: (work) => tx.savepoint((sp) => work(inTransaction(sp))),
   };
 }
 

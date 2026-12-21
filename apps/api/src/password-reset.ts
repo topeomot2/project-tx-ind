@@ -30,6 +30,9 @@ function hashOf(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+/** Thrown inside confirm's step so a rejected link writes nothing. */
+class InvalidToken extends Error {}
+
 export function createPasswordReset({
   store,
   mailer,
@@ -62,22 +65,33 @@ export function createPasswordReset({
       const passwordHash = await passwords.hashPassword(password);
       // One step: if any write fails, the link, the login hold and the old
       // password all stay as they were, and the same link can be used again.
-      return store.inOneStep<Result<null, "invalid_token">>(async (step) => {
-        const stored = await step.takePasswordReset(hashOf(token));
-        if (
-          stored === undefined ||
-          now().getTime() >= stored.expiresAt.getTime()
-        ) {
+      // A rejected link is thrown out of the step too, so taking it does not
+      // delete the user's other, still valid, links.
+      try {
+        return await store.inOneStep<Result<null, "invalid_token">>(
+          async (step) => {
+            const stored = await step.takePasswordReset(hashOf(token));
+            if (
+              stored === undefined ||
+              now().getTime() >= stored.expiresAt.getTime()
+            ) {
+              throw new InvalidToken();
+            }
+            const user = await step.findUserById(stored.userId);
+            if (user === undefined) {
+              throw new InvalidToken();
+            }
+            await step.setPasswordHash(user.id, passwordHash);
+            await step.clearLoginFailures(user.email);
+            return { ok: true, value: null };
+          },
+        );
+      } catch (error) {
+        if (error instanceof InvalidToken) {
           return { ok: false, code: "invalid_token" };
         }
-        const user = await step.findUserById(stored.userId);
-        if (user === undefined) {
-          return { ok: false, code: "invalid_token" };
-        }
-        await step.setPasswordHash(user.id, passwordHash);
-        await step.clearLoginFailures(user.email);
-        return { ok: true, value: null };
-      });
+        throw error;
+      }
     },
   };
 }
