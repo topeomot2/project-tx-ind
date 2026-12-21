@@ -184,7 +184,7 @@ Expired tokens are rejected too; that is checked in
 - **When** a caller registers a fresh email with the name `A<NUL>da`; registers it with the name `Ada` and the `aboutMe` `x<NUL>y`; and sends `PUT /users/me/name` with token `T` and the name `Ada<NUL>`
 - **Then** each gets status `400` and an `ApiError` with `code: "validation_failed"`; registering the fresh email with the name `Ada` and no `aboutMe` then gets `201`, so no account was made before; and `GET /users/me` with `T` still gives `Ada Lovelace`
 
-### USER-20: Five wrong passwords hold an email back [draft]
+### USER-20: Five wrong passwords hold an email back
 
 - **Given** `ada@example.com` and `grace@example.com` registered and verified their emails
 - **When** a caller logs in as `ada@example.com` with a wrong password 5 times, one after the other, then with her right password, using `ADA@example.com` for the last two; then as `grace@example.com` with her right password

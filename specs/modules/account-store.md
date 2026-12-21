@@ -172,18 +172,18 @@ each other.
 - **Input:** a user with no links; 10 calls of `insertVerificationWithin` at once, with different token hashes, `max: 4`, `expiresAt` tomorrow and `expiresAfter` now
 - **Expected:** exactly 4 give `true`, and exactly those 4 token hashes can be taken
 
-### STORE-19: Login failures are counted after a time, by email [draft]
+### STORE-19: Login failures are counted after a time, by email
 
 - **Input:** `insertLoginFailure` for `a@example.com` at `12:00:00.000Z`, `12:10:00.000Z` and `12:20:00.000Z`, and for `b@example.com` at `12:20:00.000Z`; `countLoginFailures("a@example.com", 12:10:00.000Z)`, then with `12:09:59.999Z`, then `countLoginFailures("c@example.com", 12:00:00.000Z)`
 - **Expected:** `1`; `2`; `0`
 - **Why:** a failure at exactly `since` does not count.
 
-### STORE-20: Clearing removes one email's failures only [draft]
+### STORE-20: Clearing removes one email's failures only
 
 - **Input:** two failures each for `a@example.com` and `b@example.com`; `clearLoginFailures("a@example.com")`; count both from long before
 - **Expected:** `0` for `a@example.com`; `2` for `b@example.com`
 
-### STORE-21: Migrate creates the login failures table [draft]
+### STORE-21: Migrate creates the login failures table
 
 - **Input:** `migrate` on an empty database, and again on the database STORE-14 upgrades
 - **Expected:** a `login_failures` table with columns `email` and `at` in both; STORE-19 and STORE-20 pass on each
