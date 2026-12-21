@@ -113,6 +113,15 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
         values (${tokenHash}, ${userId}, ${expiresAt})
       `;
     },
+    insertLoginFailure() {
+      throw new Error("NotImplemented");
+    },
+    countLoginFailures() {
+      throw new Error("NotImplemented");
+    },
+    clearLoginFailures() {
+      throw new Error("NotImplemented");
+    },
     async insertVerificationWithin({
       userId,
       tokenHash,

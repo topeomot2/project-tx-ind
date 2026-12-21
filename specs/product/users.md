@@ -1,7 +1,7 @@
 ---
 id: USER
 status: approved
-issue: 94
+issue: 100
 contracts:
   [
     ApiError,
@@ -184,13 +184,22 @@ Expired tokens are rejected too; that is checked in
 - **When** a caller registers a fresh email with the name `A<NUL>da`; registers it with the name `Ada` and the `aboutMe` `x<NUL>y`; and sends `PUT /users/me/name` with token `T` and the name `Ada<NUL>`
 - **Then** each gets status `400` and an `ApiError` with `code: "validation_failed"`; registering the fresh email with the name `Ada` and no `aboutMe` then gets `201`, so no account was made before; and `GET /users/me` with `T` still gives `Ada Lovelace`
 
+### USER-20: Five wrong passwords hold an email back [draft]
+
+- **Given** `ada@example.com` and `grace@example.com` registered and verified their emails
+- **When** a caller logs in as `ada@example.com` with a wrong password 5 times, one after the other, then with her right password, using `ADA@example.com` for the last two; then as `grace@example.com` with her right password
+- **Then** all 6 answers for Ada are status `401` with an `ApiError` body `code: "invalid_credentials"`, and the 6 bodies are identical; Grace gets status `200` and a `Session`
+
+When 15 minutes have passed, Ada can log in again; that is checked in `specs/modules/accounts.md`, because an E2E test cannot wait 15 minutes.
+
 ## Out of scope
 
 - Password reset by email, email verification.
 - Ending one session only: logging out ends them all (USER-13).
 - Email verification is its own spec:
   `specs/product/email-verification.md`.
-- Rate limiting and account lockout after failed logins.
+- Rate limiting for each caller or IP address. The limit for each email is
+  USER-20.
 - Checking passwords against breach lists.
 - Roles and permissions.
 
@@ -239,3 +248,10 @@ Proposed answers, approved with issue #86 by Temitope, 2026-12-20:
 - The name has its own page, like the password, instead of a second text box on "Edit personal details": ABOUT-10 says that page has one text box, and it stays true.
 - The new name may equal the current one; saving it changes nothing.
 - `/change-name` is not in the menu. It is opened from "Edit personal details".
+
+Proposed answers, approved with issue #100:
+
+- The limit is per email, not per caller or IP address; a limit per caller is separate work. A caller can hold back someone else's email for 15 minutes by guessing wrong on purpose; that is accepted for now, and the hold ends by itself.
+- Being held back looks exactly like a wrong password, so the web app still shows its usual "wrong email or password" message. There is no lockout email.
+- Calls at the same time can get a few more than 5 tries. Making the count and the store one step is left out to keep the change small.
+- Old rows in `login_failures` are not deleted; a clean-up is separate work.

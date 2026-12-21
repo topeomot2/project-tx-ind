@@ -88,6 +88,12 @@ export interface AccountStore {
   setAboutMe(userId: string, aboutMe: string): Promise<void>;
   /** Replaces the name; changes nothing else, tokenVersion included. */
   setName(userId: string, name: string): Promise<void>;
+  /** Stores one failed log in for `email` (already lowercased) at `at`. */
+  insertLoginFailure(email: string, at: Date): Promise<void>;
+  /** The number of failures stored for `email` whose time is later than `since`. */
+  countLoginFailures(email: string, since: Date): Promise<number>;
+  /** Deletes every failure stored for `email`; other emails keep theirs. */
+  clearLoginFailures(email: string): Promise<void>;
 }
 
 export interface Accounts {

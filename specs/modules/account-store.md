@@ -1,7 +1,7 @@
 ---
 id: STORE
 status: approved
-issue: 87
+issue: 100
 contracts: []
 ---
 
@@ -13,8 +13,8 @@ and the table definitions in `apps/api/migrations/`
 ## Purpose
 
 Fills the `AccountStore` seam (see `specs/modules/accounts.md`) with a
-Postgres `users` table and an `email_verifications` table, and creates
-them. Knows nothing about passwords,
+Postgres `users` table, an `email_verifications` table and a
+`login_failures` table, and creates them. Knows nothing about passwords,
 tokens or HTTP: it stores the hash it is given.
 
 ## Interface
@@ -38,6 +38,8 @@ at every start. Each file is safe to run more than once
 (`create table if not exists`, `add column if not exists`), so there is no
 table of applied migrations. A new table or column is a new file with the
 next number. `migrationOrder` is in `apps/api/src/migrations.ts`.
+
+A new table `login_failures` (`email text not null`, `at timestamptz not null`, an index on `(email, at)`), added by `0005_login_failures.sql`. It has no foreign key: an email with no account has failures too. Old rows are not deleted.
 
 - `close()`: closes all connections.
 - `insertVerification` also deletes that user's links that have already
@@ -170,6 +172,22 @@ each other.
 - **Input:** a user with no links; 10 calls of `insertVerificationWithin` at once, with different token hashes, `max: 4`, `expiresAt` tomorrow and `expiresAfter` now
 - **Expected:** exactly 4 give `true`, and exactly those 4 token hashes can be taken
 
+### STORE-19: Login failures are counted after a time, by email [draft]
+
+- **Input:** `insertLoginFailure` for `a@example.com` at `12:00:00.000Z`, `12:10:00.000Z` and `12:20:00.000Z`, and for `b@example.com` at `12:20:00.000Z`; `countLoginFailures("a@example.com", 12:10:00.000Z)`, then with `12:09:59.999Z`, then `countLoginFailures("c@example.com", 12:00:00.000Z)`
+- **Expected:** `1`; `2`; `0`
+- **Why:** a failure at exactly `since` does not count.
+
+### STORE-20: Clearing removes one email's failures only [draft]
+
+- **Input:** two failures each for `a@example.com` and `b@example.com`; `clearLoginFailures("a@example.com")`; count both from long before
+- **Expected:** `0` for `a@example.com`; `2` for `b@example.com`
+
+### STORE-21: Migrate creates the login failures table [draft]
+
+- **Input:** `migrate` on an empty database, and again on the database STORE-14 upgrades
+- **Expected:** a `login_failures` table with columns `email` and `at` in both; STORE-19 and STORE-20 pass on each
+
 ## Safeguards
 
 - No `create table`, `alter table` or `add column` is left in `apps/api/src/`: review checks it by hand, and the Owner review `database` rule now matches `apps/*/migrations/**` by path.
@@ -187,3 +205,4 @@ each other.
   migration tool or a table of applied migrations.
 - None for issue #55.
 - None for issue #87.
+- None for issue #100.
