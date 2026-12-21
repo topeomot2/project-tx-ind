@@ -1,7 +1,7 @@
 ---
 id: ACC
 status: approved
-issue: 87
+issue: 100
 contracts:
   [
     RegisterRequest,
@@ -74,6 +74,9 @@ Everything a caller must know to use this module. Tests use only this.
 | `findAboutMe(userId)`                                                           | The user's About Me, `""` if none was given; `undefined` for an unknown user                                                                                                                                                                                                        |
 | `setAboutMe(userId, aboutMe)`                                                   | Replaces the About Me; changes nothing else, `tokenVersion` included                                                                                                                                                                                                                |
 | `setName(userId, name)`                                                         | Replaces the name; changes nothing else, `tokenVersion` included                                                                                                                                                                                                                    |
+| `insertLoginFailure(email, at)`                                                 | Stores one failed login for `email` (already lowercased) at `at`                                                                                                                                                                                                                    |
+| `countLoginFailures(email, since)`                                              | The number of failures stored for `email` whose time is later than `since`                                                                                                                                                                                                          |
+| `clearLoginFailures(email)`                                                     | Deletes every failure stored for `email`; other emails keep theirs                                                                                                                                                                                                                  |
 
 Rules a caller can rely on:
 
@@ -103,6 +106,12 @@ Rules a caller can rely on:
 - `updateName` replaces the token's user's name through `setName` and
   returns the updated `User`. Updating the name does not bump
   `tokenVersion`, so every token keeps working.
+
+Failed log ins (issue #100):
+
+`logIn` lowercases the email, then counts the failures stored for it in the 15 minutes before `now()` (`countLoginFailures`). With 5 or more it returns `invalid_credentials` without checking the password. Otherwise it checks as before; a wrong password, or an email with no account, stores one failure at `now()` (`insertLoginFailure`). A right password clears the email's failures (`clearLoginFailures`), whether or not the email is verified; an unverified email still gets `email_not_verified` (ACC-16). A failure counts while it is less than 15 minutes old: one stored at 12:00:00.000 counts at 12:14:59.999 and not at 12:15:00.000.
+
+Calls at the same time may each pass the count before any of them stores its failure, so a burst can get a few more tries than 5. That is accepted (see Open questions).
 
 ### Error modes
 
@@ -263,6 +272,26 @@ their link.
 
 - **Input:** `updateName` with `"not-a-jwt"`, and with a token after it has expired
 - **Expected:** `{ ok: false, code: "unauthenticated" }` each time, and the stored name is unchanged
+
+### ACC-25: Five wrong passwords refuse the right one
+
+- **Input:** a verified Ada; log in with a wrong password 5 times, then with her right password, all at `2026-12-21T12:00:00.000Z`
+- **Expected:** six times `{ ok: false, code: "invalid_credentials" }`; the password hasher is asked to verify 5 times, not 6
+
+### ACC-26: A failure stops counting after 15 minutes
+
+- **Input:** a verified Ada; one wrong password at `2026-12-21T12:00:00.000Z` and 4 at `12:05:00.000Z`; log in with her right password at `12:14:59.999Z`, then at `12:15:00.000Z`
+- **Expected:** `{ ok: false, code: "invalid_credentials" }`; `ok` with a `Session`
+
+### ACC-27: Failures count by email, for any case and for an email with no account
+
+- **Input:** a verified Ada and a verified Grace; 5 wrong passwords as `ADA@Example.com`; 5 log ins as `nobody@example.com`; then, at the same `now()`, Ada, Grace and `nobody@example.com` log in (Ada and Grace with their right passwords)
+- **Expected:** Ada `invalid_credentials`; Grace `ok`; `nobody@example.com` `invalid_credentials`, and the store holds 5 failures for `nobody@example.com`, not 6
+
+### ACC-28: A right password clears the failures
+
+- **Input:** a verified Ada; 4 wrong passwords, her right password, then 4 more wrong passwords and her right password, all at the same `now()`; separately, an unverified Grace with 4 wrong passwords, her right password, then 4 more wrong passwords and her right password
+- **Expected:** Ada's two right passwords both give `ok`; Grace's both give `email_not_verified`
 
 ## Invariants
 

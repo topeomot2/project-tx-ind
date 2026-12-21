@@ -162,5 +162,14 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
     async setName(userId, name) {
       await sql`update users set name = ${name} where id = ${userId}`;
     },
+    insertLoginFailure() {
+      return Promise.reject(new Error("NotImplemented"));
+    },
+    countLoginFailures() {
+      return Promise.reject(new Error("NotImplemented"));
+    },
+    clearLoginFailures() {
+      return Promise.reject(new Error("NotImplemented"));
+    },
   };
 }

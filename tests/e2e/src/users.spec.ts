@@ -522,3 +522,5 @@ test("USER-19: a name or About Me with a null character is refused", async ({
   expect(registered.status()).toBe(201);
   expect((await meUser(request, token)).name).toBe("Ada Lovelace");
 });
+
+test.fixme("USER-20: five wrong passwords hold an email back", () => undefined);

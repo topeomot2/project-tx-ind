@@ -455,4 +455,8 @@ describe("Postgres account store", () => {
     expect(stored.filter(Boolean)).toHaveLength(4);
     expect(taken).toEqual(stored);
   });
+
+  it.todo("STORE-19: login failures are counted after a time, by email");
+  it.todo("STORE-20: clearing removes one email's failures only");
+  it.todo("STORE-21: migrate creates the login failures table");
 });

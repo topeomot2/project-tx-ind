@@ -466,3 +466,12 @@ describe("accounts and the name", () => {
     expect(stored?.name).toBe("Ada Lovelace");
   });
 });
+
+describe("accounts and failed log ins", () => {
+  it.todo("ACC-25: five wrong passwords refuse the right one");
+  it.todo("ACC-26: a failure stops counting after 15 minutes");
+  it.todo(
+    "ACC-27: failures count by email, for any case and for an email with no account",
+  );
+  it.todo("ACC-28: a right password clears the failures");
+});
