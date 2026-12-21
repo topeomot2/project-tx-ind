@@ -35,9 +35,9 @@ so it does not share their blind spots. Codex is pinned in this package's depend
 broker's `/openai` proxy, with the agents' token as its key.
 
 Effort is set per role (`effort` in factory.json: one level for all, or
-`{ planner, critic, implementer, reviewer }`). Unset, the planner runs at
-high and the rest at medium: planning is a small share of the work, and a
-plan mistake costs a whole loop.
+`{ planner, critic, implementer, reviewer }`). Unset, every role runs at
+medium: high made planning slower and dearer (#105: a 13-minute first plan)
+without fewer review rounds.
 
 One planner writes the plan and lands its specs, contracts and stubs. Every
 requirement has a Kills line: the wrong implementations its tests must fail.
