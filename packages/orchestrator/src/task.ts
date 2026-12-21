@@ -325,10 +325,12 @@ export async function openTask(
     },
 
     lockSpecs: async (plan) => {
-      const specs = (await worktree.changed(MAIN)).filter(
-        (file) =>
-          /^specs\/(product|modules)\/[^/]+\.md$/.test(file) &&
-          plan.files.includes(file),
+      // Every spec planning changed, not only the files this plan lists:
+      // a re-plan lists what it changed itself, so the specs an earlier
+      // plan changed would keep the requirements it adds as drafts.
+      // Only the plan's requirement IDs lose their [draft].
+      const specs = (await worktree.changed(worktree.main)).filter((file) =>
+        /^specs\/(product|modules)\/[^/]+\.md$/.test(file),
       );
       for (const file of specs) {
         const path = join(worktree.path, file);

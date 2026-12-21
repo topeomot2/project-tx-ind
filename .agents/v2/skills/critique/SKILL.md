@@ -53,6 +53,34 @@ value:
      a request refused by the limit itself)
    - a stale tab, session or pending save overwriting newer state
    - a missing side effect, or one that also runs when it must not
+
+   Reviews also keep finding tests that a wrong implementation passes for
+   these reasons. Check every Proves line against each one:
+   - **Only typical inputs.** A field that reuses a shared rule (an email
+     schema, a password length) needs its edges: exactly at the limit, one
+     over, and text where characters and code units differ (emoji, other
+     scripts). Otherwise an inline copy of the rule with another limit, or
+     one that counts `.length`, passes.
+   - **Extra keys.** A request contract that must be strict needs a valid
+     request with an extra key that is refused. Otherwise a schema that
+     strips or ignores it, or the wrong schema for the route, passes.
+   - **Only "after".** A test that checks state only after the action
+     cannot tell when it happened. If an earlier step must not change it
+     (a reset request must not end sessions), the test checks it there too.
+   - **Only one subject.** A test with one user, one session or one row
+     cannot tell "this one" from "all of them". Add an untouched one and
+     check it stays as it was.
+   - **Two of the same.** A test of "a new one each time" or "the other
+     ones stop working" needs the two to be shown different first.
+     Otherwise reusing one token passes.
+   - **A fake that cannot fail as the real one does.** A failure test
+     injects each step that can fail (a lookup, not only the write), and a
+     store test proves its own table and constraint (a foreign key on
+     another table can make an empty table look right).
+   - **A signal that is not the event.** An E2E test that waits for a
+     later email, log or status as proof an earlier one finished, when the
+     two are not ordered.
+
 2. **Failure paths.** Reviews catch these late because the plan gives
    them a line or none. For every step that can fail (a database write, an
    email, a call out), ask three questions, and report each "no" as

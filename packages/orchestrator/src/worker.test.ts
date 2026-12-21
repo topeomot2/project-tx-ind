@@ -20,7 +20,7 @@ import {
 import { addTask, createDeps, pnpmCalls } from "./testing/factory.ts";
 import { write } from "./testing/repo.ts";
 import { never, setup } from "./testing/setup.ts";
-import { commit } from "./testing/team.ts";
+import { commit, team } from "./testing/team.ts";
 import { work } from "./worker.ts";
 
 describe("a dry run", () => {
@@ -176,6 +176,48 @@ describe("a dry run", () => {
     expect(prompts[1]).toContain("your review of an earlier version");
     expect(prompts[1]).toContain("the first blocker");
     expect(prompts[1]).toContain("Review the whole diff again");
+  });
+
+  it("records the approval of requirements a re-plan adds, in files its plan does not list", async () => {
+    const { repo, tree, agents } = setup();
+    let plans = 0;
+    let reviews = 0;
+    const deps = createDeps(
+      repo.root,
+      agents({
+        planner: (session) => {
+          if (++plans < 3) return team(session);
+          // The answer to the review adds a requirement to another spec,
+          // and lists only the plan file it changed.
+          if (plans === 3)
+            commit(
+              session,
+              "specs/modules/accounts.md",
+              "---\nstatus: approved\nissue: 7\n---\n\n### ACC-2: Also works [draft]\n",
+            );
+          return plan({
+            files: ["plans/issue-7.md"],
+            requirements: ["ACC-1", "ACC-2"].map((id) => ({
+              id,
+              level: "module",
+              behaviour: "works",
+              task: 1,
+              kills: ["returns the default"],
+            })),
+          });
+        },
+        reviewer: () =>
+          ++reviews === 1
+            ? review({ findings: [blocker({ changeRequest: true })] })
+            : review(),
+      }),
+    );
+    addTask(deps);
+    await work(deps, never);
+    expect(deps.db.task(7)?.state).toBe("done");
+    expect(
+      readFileSync(join(tree, "specs/modules/accounts.md"), "utf8"),
+    ).toContain("### ACC-2: Also works\n");
   });
 
   it("runs two tasks at once, each in its own worktree", async () => {
