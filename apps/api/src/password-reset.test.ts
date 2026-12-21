@@ -282,12 +282,17 @@ describe("password reset", () => {
       open = resolve;
     });
     const stepDone = { value: false };
+    let stepFinished: () => void = () => undefined;
+    const stepEnded = new Promise<void>((resolve) => {
+      stepFinished = resolve;
+    });
     const { reset, accounts, mailer, attempts } = setup({
       wrapStore: (inner) => ({
         ...inner,
         async inOneStep<T>(work: (step: AccountStore) => Promise<T>) {
           const result = await inner.inOneStep<T>(work);
           stepDone.value = true;
+          stepFinished();
           await gate;
           return result;
         },
@@ -303,6 +308,7 @@ describe("password reset", () => {
       settled.value = true;
       return result;
     });
+    await stepEnded;
     for (let turn = 0; turn < 5; turn += 1) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
