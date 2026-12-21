@@ -45,7 +45,7 @@ A **reset link** is the web app's address `<WEB_URL>/reset-password?token=<token
 - **When** a caller confirms with `K` and a password shorter than 15 characters, then with `K` and a valid password
 - **Then** the first gets status `400` and an `ApiError` with `code: "validation_failed"`, and the old password still logs in; the second gets `204`
 
-### RESET-6: A reset sends a "password changed" email [draft]
+### RESET-6: A reset sends a "password changed" email
 
 - **Given** Ada got a reset link with token `K`, and the mail catcher is then emptied
 - **When** a caller confirms with `K` and a valid new password, then confirms with `K` again
