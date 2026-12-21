@@ -455,4 +455,114 @@ describe("Postgres account store", () => {
     expect(stored.filter(Boolean)).toHaveLength(4);
     expect(taken).toEqual(stored);
   });
+
+  const at = (time: string) => new Date(`2026-12-21T${time}Z`);
+
+  /** The STORE-19 scenario, on a migrated store with no failures. */
+  async function checkCountsAfterATime(db: PostgresAccountStore) {
+    for (const time of ["12:00:00.000", "12:10:00.000", "12:20:00.000"]) {
+      await db.insertLoginFailure("a@example.com", at(time));
+    }
+    await db.insertLoginFailure("b@example.com", at("12:20:00.000"));
+    return {
+      atTen: await db.countLoginFailures("a@example.com", at("12:10:00.000")),
+      justBefore: await db.countLoginFailures(
+        "a@example.com",
+        at("12:09:59.999"),
+      ),
+      other: await db.countLoginFailures("c@example.com", at("12:00:00.000")),
+    };
+  }
+
+  /** The STORE-20 scenario, on a migrated store with no failures. */
+  async function checkClearOneEmail(db: PostgresAccountStore) {
+    for (const email of ["a@example.com", "b@example.com"]) {
+      await db.insertLoginFailure(email, at("12:00:00.000"));
+      await db.insertLoginFailure(email, at("12:01:00.000"));
+    }
+    await db.clearLoginFailures("a@example.com");
+    const epoch = new Date("1970-01-01T00:00:00.000Z");
+    return {
+      a: await db.countLoginFailures("a@example.com", epoch),
+      b: await db.countLoginFailures("b@example.com", epoch),
+    };
+  }
+
+  /** Runs body on a store over a new migrated database. */
+  async function withFreshStore(
+    name: string,
+    body: (db: PostgresAccountStore) => Promise<void>,
+  ) {
+    const db = createPostgresAccountStore(await freshDatabase(name));
+    try {
+      await db.migrate();
+      await body(db);
+    } finally {
+      await db.close();
+      await dropDatabase(name);
+    }
+  }
+
+  it("STORE-19: login failures are counted after a time, by email", async () => {
+    await withFreshStore("store19", async (db) => {
+      const counts = await checkCountsAfterATime(db);
+
+      expect(counts.atTen).toBe(1);
+      expect(counts.justBefore).toBe(2);
+      expect(counts.other).toBe(0);
+    });
+  });
+
+  it("STORE-20: clearing removes one email's failures only", async () => {
+    await withFreshStore("store20", async (db) => {
+      const counts = await checkClearOneEmail(db);
+
+      expect(counts.a).toBe(0);
+      expect(counts.b).toBe(2);
+    });
+  });
+
+  it("STORE-21: migrate creates the login failures table", async () => {
+    const columnsOf = async (url: string) => {
+      const admin = postgres(url, { max: 1, onnotice: () => undefined });
+      const rows = await admin<{ column_name: string }[]>`
+        select column_name from information_schema.columns
+        where table_name = 'login_failures'
+      `;
+      await admin.end({ timeout: 5 });
+      return rows.map((row) => row.column_name).sort();
+    };
+
+    const emptyUrl = await freshDatabase("store21_empty");
+    const empty = createPostgresAccountStore(emptyUrl);
+    await empty.migrate();
+    const emptyColumns = await columnsOf(emptyUrl);
+    const emptyCounts = await checkCountsAfterATime(empty);
+    await empty.close();
+    await dropDatabase("store21_empty");
+
+    const olderUrl = await freshDatabase("store21_older");
+    const older = postgres(olderUrl, { max: 1, onnotice: () => undefined });
+    await older`
+      create table users (
+        id uuid primary key default gen_random_uuid(),
+        name text not null,
+        email text not null unique,
+        password_hash text not null,
+        token_version integer not null default 0
+      )
+    `;
+    await older.end({ timeout: 5 });
+    const upgraded = createPostgresAccountStore(olderUrl);
+    await upgraded.migrate();
+    const olderColumns = await columnsOf(olderUrl);
+    const olderCleared = await checkClearOneEmail(upgraded);
+    await upgraded.close();
+    await dropDatabase("store21_older");
+
+    expect(emptyColumns).toEqual(["at", "email"]);
+    expect(olderColumns).toEqual(["at", "email"]);
+    expect(emptyCounts).toEqual({ atTen: 1, justBefore: 2, other: 0 });
+    expect(olderCleared).toEqual({ a: 0, b: 2 });
+  });
 });

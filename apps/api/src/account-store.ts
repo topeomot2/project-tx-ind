@@ -113,14 +113,18 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
         values (${tokenHash}, ${userId}, ${expiresAt})
       `;
     },
-    insertLoginFailure() {
-      throw new Error("NotImplemented");
+    async insertLoginFailure(email, at) {
+      await sql`insert into login_failures (email, at) values (${email}, ${at})`;
     },
-    countLoginFailures() {
-      throw new Error("NotImplemented");
+    async countLoginFailures(email, since) {
+      const [row] = await sql<{ count: number }[]>`
+        select count(*)::int as count from login_failures
+        where email = ${email} and at > ${since}
+      `;
+      return row?.count ?? 0;
     },
-    clearLoginFailures() {
-      throw new Error("NotImplemented");
+    async clearLoginFailures(email) {
+      await sql`delete from login_failures where email = ${email}`;
     },
     async insertVerificationWithin({
       userId,
