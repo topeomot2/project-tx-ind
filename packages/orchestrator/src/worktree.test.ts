@@ -5,7 +5,7 @@ import { Transient } from "./errors.ts";
 import { childEnv, createExec, type Exec } from "./exec.ts";
 import { treeProcesses } from "./processes.ts";
 import { createRepo, write, type TestRepo } from "./testing/repo.ts";
-import { createWorktree, MAIN } from "./worktree.ts";
+import { baseRef, createWorktree, MAIN, pinBase } from "./worktree.ts";
 
 const exec = createExec(treeProcesses(), "t7");
 const TOKEN = "orchestrator-token-value";
@@ -27,6 +27,41 @@ const open = (more: { exec?: Exec; url?: string } = {}) =>
     runId: "t7",
   });
 
+describe("a test task pinned to an older start", () => {
+  it("starts at its base, is compared with it, and never moves with main", async () => {
+    const base = repo.git(repo.repoDir, "rev-parse", "HEAD");
+    repo.pushToMain("late.txt", "pushed after the clone\n");
+    pinBase(repo.repoDir, 7, base);
+
+    const tree = await open();
+
+    expect(tree.main).toBe(baseRef(7));
+    expect(await tree.head()).toBe(base);
+    expect(await tree.mergeBase()).toBe(base);
+    expect(await tree.ahead()).toBe(0);
+    expect(existsSync(join(tree.path, "late.txt"))).toBe(false);
+    write(tree.path, "c.txt", "c");
+    await tree.commitAll("Add c");
+    expect(await tree.ahead()).toBe(1);
+    expect(await tree.blob(tree.main, "c.txt")).toBeUndefined();
+    repo.pushToMain("later.txt", "and again\n");
+    expect(await tree.sync()).toEqual({ status: "current" });
+    expect(existsSync(join(tree.path, "later.txt"))).toBe(false);
+  });
+
+  it("is only for the issue it was pinned for", async () => {
+    pinBase(repo.repoDir, 8, repo.git(repo.repoDir, "rev-parse", "HEAD"));
+    const tree = await open();
+    expect(tree.main).toBe(MAIN);
+  });
+
+  it("refuses a commit the repo does not have", () => {
+    expect(() => {
+      pinBase(repo.repoDir, 7, "0000000000000000000000000000000000000001");
+    }).toThrow();
+  });
+});
+
 describe("a task's worktree", () => {
   it("starts on a branch of its own at main as it is now", async () => {
     repo.pushToMain("late.txt", "pushed after the clone\n");
@@ -35,6 +70,7 @@ describe("a task's worktree", () => {
     expect(repo.git(tree.path, "branch", "--show-current")).toBe("task/7");
     expect(await tree.ahead()).toBe(0);
     expect(await tree.mergeBase()).toBe(repo.remoteHead("main"));
+    expect(tree.main).toBe(MAIN);
   });
 
   it("sees, commits and drops changes", async () => {

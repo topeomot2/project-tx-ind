@@ -1,11 +1,30 @@
 // One git worktree and branch per task, and the git steps the flow needs.
 // Fetches and pushes go through the broker, which holds the GitHub key.
+import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Transient } from "./errors.ts";
 import type { Exec } from "./exec.ts";
 
 export const MAIN = "refs/remotes/origin/main";
+
+/**
+ * Where a test task's fixed start is kept. A task with one treats it as
+ * main: it starts there, is compared with it, and never moves with main.
+ */
+export const baseRef = (issue: number) => `refs/factory/base/${String(issue)}`;
+
+/**
+ * Pins issue `issue` to start from `commit` instead of main, for a test
+ * task that redoes work main already has (`cli.ts add --base`). Run
+ * before the task's first worktree exists. Throws if the commit is unknown.
+ */
+export function pinBase(repoDir: string, issue: number, commit: string): void {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+  const sha = git("rev-parse", "--verify", "--quiet", `${commit}^{commit}`);
+  git("update-ref", baseRef(issue), sha);
+}
 
 export type Sync =
   | { status: "current" }
@@ -15,6 +34,8 @@ export type Sync =
 
 export interface Worktree {
   path: string;
+  /** The ref this task treats as main: MAIN, or its pinned base. */
+  main: string;
   head(): Promise<string>;
   /** Files with changes that are not committed. */
   dirty(): Promise<string[]>;
@@ -83,6 +104,13 @@ export async function createWorktree({
       remoteAccess: true,
     });
 
+  const pinned = await run(
+    repoDir,
+    ["rev-parse", "--verify", "--quiet", baseRef(issue)],
+    { allowFailure: true },
+  );
+  const main = pinned.code === 0 ? baseRef(issue) : MAIN;
+
   async function open(): Promise<void> {
     if (existsSync(join(path, ".git"))) {
       // A killed git leaves its lock, and maybe half a rebase.
@@ -115,7 +143,7 @@ export async function createWorktree({
             "-b",
             branch,
             path,
-            MAIN,
+            main,
           ],
     );
   }
@@ -124,6 +152,7 @@ export async function createWorktree({
   const head = () => git("rev-parse", "HEAD");
   return {
     path,
+    main,
     head,
     dirty: async () =>
       lines((await run(path, ["status", "--porcelain"])).stdout).map((line) =>
@@ -148,13 +177,13 @@ export async function createWorktree({
       await git("commit", "--quiet", "-m", message);
     },
     ahead: async () =>
-      Number(await git("rev-list", "--count", `${MAIN}..HEAD`)),
-    mergeBase: () => git("merge-base", MAIN, "HEAD"),
+      Number(await git("rev-list", "--count", `${main}..HEAD`)),
+    mergeBase: () => git("merge-base", main, "HEAD"),
     sync: async () => {
       await fetchMain();
-      const behind = await git("rev-list", "--count", `HEAD..${MAIN}`);
+      const behind = await git("rev-list", "--count", `HEAD..${main}`);
       if (behind === "0") return { status: "current" };
-      const rebase = await run(path, ["rebase", MAIN], { allowFailure: true });
+      const rebase = await run(path, ["rebase", main], { allowFailure: true });
       if (rebase.code === 0) return { status: "rebased", head: await head() };
       const files = lines(await git("diff", "--name-only", "--diff-filter=U"));
       await git("rebase", "--abort");

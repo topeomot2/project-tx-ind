@@ -4,7 +4,8 @@
 //   work                 run the queued tasks, then exit
 //   status               print the tasks and what they cost
 //   add <issue> <file>   queue a task from a local file: a title line, then
-//                        the body (--budget <usd>, --minutes <n>)
+//                        the body (--budget <usd>, --minutes <n>,
+//                        --base <commit> to start from an older commit)
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -22,6 +23,7 @@ import { createQueue } from "./queue.ts";
 import { createRedactor } from "./redact.ts";
 import { costLine, createShipper } from "./ship.ts";
 import { Shutdown, work } from "./worker.ts";
+import { pinBase } from "./worktree.ts";
 
 const log = (line: string) => {
   console.log(line);
@@ -30,7 +32,11 @@ const log = (line: string) => {
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { budget: { type: "string" }, minutes: { type: "string" } },
+    options: {
+      budget: { type: "string" },
+      minutes: { type: "string" },
+      base: { type: "string" },
+    },
   });
   const [command, ...rest] = positionals;
   const env = parseEnv(process.env);
@@ -66,6 +72,11 @@ async function main(): Promise<void> {
       const [issue, file] = rest;
       if (issue === undefined || file === undefined) break;
       const [title = "", ...body] = readFileSync(file, "utf8").split("\n");
+      // A test task that redoes work main already has starts from an older
+      // commit, and treats it as main.
+      if (values.base !== undefined) {
+        pinBase(env.repoDir, Number(issue), values.base);
+      }
       const added = db.addTask({
         issue: Number(issue),
         title: title.replace(/^#\s*/, ""),

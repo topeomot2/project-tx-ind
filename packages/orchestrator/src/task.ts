@@ -218,7 +218,9 @@ export async function openTask(
   const facts = [
     `Issue: #${String(issue)}`,
     `Plan file: ${planPath}`,
-    `Main is \`origin/main\`.`,
+    worktree.main === MAIN
+      ? `Main is \`origin/main\`.`
+      : `This is a test task pinned to an older start: main is \`${worktree.main}\`, not \`origin/main\`. Compare with it, and ignore what origin/main already has.`,
   ];
 
   /** Puts back anything a role that may change nothing has changed. */
