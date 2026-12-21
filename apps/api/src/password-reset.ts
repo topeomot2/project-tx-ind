@@ -65,11 +65,16 @@ export function createPasswordReset({
       ) {
         return { ok: false, code: "invalid_token" };
       }
-      const user = await store.setPasswordHash(
-        stored.userId,
-        await passwords.hashPassword(password),
-      );
+      const passwordHash = await passwords.hashPassword(password);
+      const user = await store.findUserById(stored.userId);
+      if (user === undefined) {
+        return { ok: false, code: "invalid_token" };
+      }
+      // The password is written last: if any step before it fails, the old
+      // password still works and the user asks for a new link. A reset
+      // never commits the new password while leaving the login hold.
       await store.clearLoginFailures(user.email);
+      await store.setPasswordHash(user.id, passwordHash);
       return { ok: true, value: null };
     },
   };

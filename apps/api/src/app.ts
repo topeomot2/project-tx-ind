@@ -240,7 +240,12 @@ export function createApp({
       if (!body.ok) {
         return c.json(body.error, 400);
       }
-      await passwordReset.request(body.value.email);
+      // RESET-2: the answer never waits for, or depends on, the lookup and
+      // the email, so neither its status nor its timing says whether the
+      // account exists. Failures are logged, not shown to the caller.
+      passwordReset.request(body.value.email).catch((error: unknown) => {
+        console.error(error);
+      });
       return c.body(null, 202);
     });
 
