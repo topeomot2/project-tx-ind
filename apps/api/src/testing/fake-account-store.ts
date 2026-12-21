@@ -22,6 +22,7 @@ export function fakeAccountStore({
   const aboutMes = new Map<string, string>();
   const received: unknown[] = [];
   const loginFailures: { email: string; at: Date }[] = [];
+  const passwordResets = new Map<string, { userId: string; expiresAt: Date }>();
 
   function update(userId: string, change: Partial<StoredUser>) {
     const found = users.get(userId);
@@ -138,6 +139,26 @@ export function fakeAccountStore({
       const kept = loginFailures.filter((failure) => failure.email !== email);
       loginFailures.splice(0, loginFailures.length, ...kept);
       return Promise.resolve();
+    },
+    insertPasswordReset(reset) {
+      received.push(reset);
+      passwordResets.set(reset.tokenHash, {
+        userId: reset.userId,
+        expiresAt: reset.expiresAt,
+      });
+      return Promise.resolve();
+    },
+    takePasswordReset(tokenHash) {
+      received.push(tokenHash);
+      const found = passwordResets.get(tokenHash);
+      if (found !== undefined) {
+        for (const [hash, reset] of passwordResets) {
+          if (reset.userId === found.userId) {
+            passwordResets.delete(hash);
+          }
+        }
+      }
+      return Promise.resolve(found && { ...found });
     },
   };
 }

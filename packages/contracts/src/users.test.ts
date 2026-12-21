@@ -6,7 +6,9 @@ import {
   LogInRequestSchema,
   NameSchema,
   RegisterRequestSchema,
+  RequestPasswordResetRequestSchema,
   ResendVerificationRequestSchema,
+  ResetPasswordRequestSchema,
   SessionSchema,
   UpdateAboutMeRequestSchema,
   UpdateNameRequestSchema,
@@ -313,5 +315,53 @@ describe("NameSchema and AboutMeTextSchema with control characters", () => {
     { label: "x\\n\\ty", text: "x\n\ty", valid: true },
   ])("UCON-20: the About Me $label is valid: $valid", ({ text, valid }) => {
     expect(AboutMeTextSchema.safeParse(text).success).toBe(valid);
+  });
+});
+
+describe("RequestPasswordResetRequestSchema", () => {
+  it.each([
+    { label: "an email", body: { email: "ada@example.com" }, valid: true },
+    { label: "no email", body: {}, valid: false },
+    { label: "a bad email", body: { email: "not an email" }, valid: false },
+    {
+      label: "an extra key",
+      body: { email: "ada@example.com", password: "x" },
+      valid: false,
+    },
+  ])("UCON-21: $label is valid: $valid", ({ body, valid }) => {
+    expect(RequestPasswordResetRequestSchema.safeParse(body).success).toBe(
+      valid,
+    );
+  });
+});
+
+describe("ResetPasswordRequestSchema", () => {
+  /** 15 characters: the shortest password the rules allow. */
+  const fifteen = "a".repeat(15);
+
+  it.each([
+    {
+      label: "a token and a valid password",
+      body: { token: "k", password: fifteen },
+      valid: true,
+    },
+    {
+      label: "an empty token",
+      body: { token: "", password: fifteen },
+      valid: false,
+    },
+    {
+      label: "a 513-character token",
+      body: { token: "k".repeat(513), password: fifteen },
+      valid: false,
+    },
+    {
+      label: "a 14-character password",
+      body: { token: "k", password: "a".repeat(14) },
+      valid: false,
+    },
+    { label: "no password", body: { token: "k" }, valid: false },
+  ])("UCON-22: $label is valid: $valid", ({ body, valid }) => {
+    expect(ResetPasswordRequestSchema.safeParse(body).success).toBe(valid);
   });
 });

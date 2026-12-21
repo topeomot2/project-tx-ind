@@ -136,3 +136,20 @@ export type UpdateAboutMeRequest = z.infer<typeof UpdateAboutMeRequestSchema>;
  */
 export const UpdateNameRequestSchema = z.strictObject({ name: NameSchema });
 export type UpdateNameRequest = z.infer<typeof UpdateNameRequestSchema>;
+
+/** Body of POST /password-resets. */
+export const RequestPasswordResetRequestSchema = z.strictObject({
+  email: EmailSchema,
+});
+
+export type RequestPasswordResetRequest = z.infer<
+  typeof RequestPasswordResetRequestSchema
+>;
+
+/** Body of POST /password-resets/confirm. The api decides if the token is real. */
+export const ResetPasswordRequestSchema = z.strictObject({
+  token: z.string().min(1).max(512),
+  password: PasswordSchema,
+});
+
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;

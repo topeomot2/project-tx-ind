@@ -142,6 +142,12 @@ export function createPostgresAccountStore(url: string): PostgresAccountStore {
         return true;
       });
     },
+    insertPasswordReset() {
+      throw new Error("NotImplemented");
+    },
+    takePasswordReset() {
+      throw new Error("NotImplemented");
+    },
     async takeVerification(tokenHash) {
       const [row] = await sql<{ user_id: string; expires_at: Date }[]>`
         delete from email_verifications

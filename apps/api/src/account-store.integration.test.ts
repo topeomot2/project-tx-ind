@@ -509,6 +509,12 @@ describe("Postgres account store", () => {
       ["at", "email"],
     ]);
   });
+
+  it.todo(
+    "STORE-22: a reset link is taken once, with every other link of its user",
+  );
+  it.todo("STORE-23: taking an unknown link changes nothing");
+  it.todo("STORE-24: migrate creates the password resets table");
 });
 
 /**
