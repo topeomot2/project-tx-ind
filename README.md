@@ -1,6 +1,6 @@
 # Project TX: a TypeScript software factory
 
-Project TX is an experiment in building software with AI agents. I describe what I want in a GitHub issue and approve it. Agents then plan it, write the tests and code, review the work, and open a pull request.
+Project TX is my attempt to build software with AI agents. I describe what I want in a GitHub issue and approve it. Agents then plan it, write the tests and code, review the work, and open a pull request.
 
 AI can already write code. The question here is what has to surround it before I can rely on that code. The aim is a factory that needs less and less of my attention without lowering the engineering standard.
 
