@@ -349,6 +349,55 @@ describe("password reset", () => {
     expect(attempts.count).toBe(1);
   });
 
+  it("PRESET-9: two confirmations at once each notify their own user", async () => {
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let adaStepEnded: () => void = () => undefined;
+    const adaWaiting = new Promise<void>((resolve) => {
+      adaStepEnded = resolve;
+    });
+    let calls = 0;
+    const { reset, accounts, mailer } = setup({
+      wrapStore: (inner) => ({
+        ...inner,
+        async inOneStep<T>(work: (step: AccountStore) => Promise<T>) {
+          calls += 1;
+          const mine = calls;
+          const result = await inner.inOneStep<T>(work);
+          if (mine === 1) {
+            adaStepEnded();
+            await gate;
+          }
+          return result;
+        },
+      }),
+    });
+    await accounts.register(ada);
+    await accounts.register(grace);
+    await reset.request("ada@example.com");
+    await reset.request("grace@example.com");
+    const [adaToken = ""] = tokensSentTo(mailer, "ada@example.com");
+    const [graceToken = ""] = tokensSentTo(mailer, "grace@example.com");
+    mailer.sent.length = 0;
+
+    const adaPending = reset.confirm(adaToken, newPassword);
+    await adaWaiting;
+    const graceResult = await reset.confirm(graceToken, newPassword);
+    const beforeRelease = mailer.sent.map((sent) => sent.to);
+    open();
+    const adaResult = await adaPending;
+
+    expect(graceResult).toEqual({ ok: true, value: null });
+    expect(adaResult).toEqual({ ok: true, value: null });
+    expect(beforeRelease).toEqual(["grace@example.com"]);
+    expect(mailer.sent.map((sent) => sent.to).sort()).toEqual([
+      "ada@example.com",
+      "grace@example.com",
+    ]);
+  });
+
   describe("PRESET-10: no email when nothing changed", () => {
     /** A store whose `method` rejects once with `error`, then works. */
     const failOnce =
