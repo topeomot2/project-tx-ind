@@ -41,11 +41,15 @@ You need Node 26, pnpm and Docker.
 
 ```sh
 pnpm install
-cp .env.example .env
-pnpm services:up   # Postgres and Mailpit
-pnpm dev           # the web app and API
-pnpm check         # types, lint, unit and property tests
+cp .env.example .env   # then set JWT_SECRET, see below
+pnpm services:up       # Postgres and Mailpit
+pnpm dev               # the web app and API
+pnpm check             # types, lint, unit and property tests
 ```
+
+The API won't start until `JWT_SECRET` in `.env` has a value of at least 32 characters. `openssl rand -hex 32` prints one you can paste in.
+
+With `pnpm dev` running, open the web app at http://localhost:5173. Verification emails arrive in Mailpit at http://localhost:8025.
 
 ## Status
 
