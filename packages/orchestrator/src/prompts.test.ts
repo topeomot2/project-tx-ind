@@ -34,7 +34,7 @@ describe("prompts", () => {
       expect(text).toMatch(
         /<data-\w+ source="GitHub issue #7">\nAdd a thing\n/,
       );
-      expect(text.includes("hooks:done` still checks")).toBe(checks);
+      expect(text.includes("do not run `pnpm hooks:done`")).toBe(checks);
       expect(schema["type"]).toBe("object");
       // Claude Code refuses to start with a dialect named in it.
       expect(Object.keys(schema)).not.toContain("$schema");

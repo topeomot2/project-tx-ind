@@ -5,7 +5,7 @@ import { parseEnv, parseFactory } from "./config.ts";
 import { REPO_ROOT } from "./testing/repo.ts";
 
 const manifest = (orchestrator?: unknown) => ({
-  locked: { hard: ["docs/**"], light: ["specs/modules/**"] },
+  locked: { planner: ["docs/**"], implementer: ["specs/modules/**"] },
   review: { minBlockerConfidence: 0.8 },
   ...(orchestrator === undefined ? {} : { orchestrator }),
 });

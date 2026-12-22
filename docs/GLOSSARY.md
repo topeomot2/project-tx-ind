@@ -183,29 +183,27 @@ From Matt Pocock's `codebase-design` skill (MIT).
 
 ### Locked
 
-- **Is:** a file that implementation work may read but not change: specs,
-  contracts, and tests once their red proof is committed. Test files and
-  shared fakes are **fill-only** before that: todos become tests and lines
-  may be added, but none may change. **Hard lock**: changes need human approval. **Light
-  lock**: a reviewer approves a proposed change.
+- **Is:** a file a role may read but not change (`locked` in
+  `factory.json`). The rules and checks are locked for every role
+  (`locked.planner`); specs and contracts are also locked for the
+  implementer (`locked.implementer`), which raises a change request
+  instead. Only a `spec/` branch changes the rules.
 - **Avoid:** frozen, read-only, protected.
 
 ### Todo
 
 - **Is:** a test planning writes down but does not fill in:
   `it.todo("ACC-3: ...")`, or `test.fixme("WEB-1: ...", () => {})` in
-  E2E. It names one requirement and never fails. Implementation turns it
-  into a real test with the same title. Allowed only on a draft spec PR
-  (`pnpm check:todos`).
+  E2E. It names one requirement and never fails. The factory writes
+  none; allowed only on a draft rule PR (`pnpm check:todos`).
 - **Avoid:** placeholder, pending test.
 
 ### Red proof
 
-- **Is:** `red/<topic>.json`, committed by implementation after it fills
-  the todos and before it writes code: the commit whose new tests failed,
-  and how each failed. `pnpm red:record` writes it; `pnpm check:red`
-  re-runs the tests at that commit to confirm it.
-- **Lives:** `red/`; the `red-proof` artifact of the CI `Locks` job.
+- **Retired** (#78): v1 committed `red/<topic>.json` to show new tests
+  failed before the code. The factory's implementer watches each
+  acceptance test fail instead, and the reviewer and mutation floor judge
+  the tests.
 
 ### Locking commit
 

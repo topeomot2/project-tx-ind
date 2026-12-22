@@ -94,9 +94,9 @@ const BOT = "tp-tx-builder[bot]";
  * token of ours can reach them. Also who commits are from, and the run ID
  * the test containers are named after.
  *
- * Git hooks are off here: the repo's hooks check v1's branch names and red
- * proof, and would refuse every commit on a task branch until the cutover
- * (#78). The role locks and gates in this package check the work instead.
+ * Git hooks are off here: the pre-push hook runs every check again, and the
+ * role locks and gates in this package already check the work, against the
+ * task's own base.
  */
 export function childEnv(
   source: Record<string, string | undefined>,

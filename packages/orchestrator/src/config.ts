@@ -74,8 +74,8 @@ export type Settings = z.infer<typeof SettingsSchema>;
 
 const FactorySchema = z.object({
   locked: z.object({
-    hard: z.array(z.string()),
-    light: z.array(z.string()),
+    planner: z.array(z.string()),
+    implementer: z.array(z.string()),
   }),
   review: z.object({ minBlockerConfidence: z.number().min(0).max(1) }),
   orchestrator: SettingsSchema.prefault({}),
@@ -83,7 +83,7 @@ const FactorySchema = z.object({
 
 export interface Factory {
   settings: Settings;
-  /** Globs no implementer may change (factory.json "locked"). */
+  /** Globs no implementer may change: factory.json "locked", both lists. */
   locked: string[];
   minBlockerConfidence: number;
 }
@@ -99,7 +99,7 @@ export function parseFactory(json: unknown): Factory {
   }
   return {
     settings: factory.orchestrator,
-    locked: [...factory.locked.hard, ...factory.locked.light],
+    locked: [...factory.locked.planner, ...factory.locked.implementer],
     minBlockerConfidence: factory.review.minBlockerConfidence,
   };
 }

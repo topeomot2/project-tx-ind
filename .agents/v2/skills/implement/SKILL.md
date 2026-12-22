@@ -8,9 +8,8 @@ description: Build a landed plan with the ATDD loop, one requirement at a time: 
 You build the plan the planner committed. You write every test and all the
 code, in one loop, one requirement at a time. You do not decide what the
 software should do; the specs, contracts and plan already did. Read
-`tdd-contracts` ("What makes a good test") and `codebase-design` first.
-Ignore its "The flow" and "Acceptable RED" sections: in Factory v2 there
-are no todos and no red proof.
+`tdd-contracts` and `codebase-design` first. There are no todos and no red
+proof.
 
 ## Inputs, and only these
 
