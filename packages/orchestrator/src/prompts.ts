@@ -33,12 +33,12 @@ export function asData({ label, text }: Input): string {
 }
 
 /**
- * Until the cutover (#78) the repo's own "done" check is v1's: it asks for
- * a red proof. These are the same checks without it.
+ * The repo's "done" checks, as a task runs them: the gates check locks
+ * against the task's own base, which `pnpm hooks:done` cannot see.
  */
-const V2_CHECKS = `In this repo today, \`pnpm hooks:done\` still checks the old flow (red proof,
-branch names) and fails on a task branch. Wherever the skill or AGENTS.md
-asks for it, run these instead: \`pnpm format:check\`, \`pnpm check\`,
+const V2_CHECKS = `In a task worktree, do not run \`pnpm hooks:done\`: the gates check the
+locks against the task's base. Wherever the skill or AGENTS.md asks for
+it, run these instead: \`pnpm format:check\`, \`pnpm check\`,
 \`pnpm check:spec-ids\`, \`pnpm check:todos\`, and \`pnpm test:integration\` and
 \`pnpm test:e2e\` when the task touches them. Git hooks are off in this
 worktree, so format with \`pnpm exec prettier --write <files>\` before you

@@ -2,8 +2,8 @@
 
 Factory v2's loop. It takes an issue the owner approved to a reviewed pull
 request, on one Fly.io Sprite, with code deciding every step and agents only
-doing the work in between. Used after the cutover (#78); until then it runs
-in `dry-run` mode.
+doing the work in between. It replaced v1's GitHub Actions workflows at the
+cutover (#78).
 
 ```
 plan -> critique -> revise -> (owner's OK) -> implement -> gates -> review -> ship
@@ -123,8 +123,8 @@ that only rises, so a run that lost its lease cannot write over the next one.
 - Transcripts stay on the box for 30 days, with secrets masked. They are
   never posted.
 
-Git hooks are off in task worktrees until the cutover: they check v1's branch
-names and red proof.
+Git hooks are off in task worktrees: the gates check the same, against the
+task's own base.
 
 ## Settings
 
