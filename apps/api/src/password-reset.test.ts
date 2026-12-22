@@ -557,6 +557,20 @@ describe("password reset", () => {
       ]);
     });
 
+    it("PRESET-11: another Error name is logged as that name", async () => {
+      const error = new Error("timed out sending to ada@example.com");
+      error.name = "SmtpTimeout";
+
+      const run = await confirmWhileHeld(error);
+
+      expect(run.result).toEqual({ ok: true, value: null });
+      expect(run.withNew.ok).toBe(true);
+      expect(run.attempts.count).toBe(1);
+      expect(run.logged).toEqual([
+        "A password changed email failed: SmtpTimeout",
+      ]);
+    });
+
     it("PRESET-11: a thrown non-Error is logged as unknown error", async () => {
       const run = await confirmWhileHeld("ada@example.com refused");
 
