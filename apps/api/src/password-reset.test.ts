@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionSchema } from "@repo/contracts";
 import { createAccounts, type AccountStore } from "./accounts.ts";
 import type { Mailer } from "./mailer.ts";
+import type { PasswordHasher } from "./password.ts";
 import { createPasswordReset } from "./password-reset.ts";
 import { fakeAccountStore } from "./testing/fake-account-store.ts";
 import { fakeMailer } from "./testing/fake-mailer.ts";
@@ -30,6 +31,7 @@ function setup({
   start = "2026-12-21T12:00:00.000Z",
   verified = true,
   wrapStore = (inner: FakeStore): FakeStore => inner,
+  passwords = testPasswords,
 } = {}) {
   const clock = { now: new Date(start) };
   const fake = fakeAccountStore({ verifyOnInsert: verified });
@@ -58,7 +60,7 @@ function setup({
     log: (message) => {
       logged.push(message);
     },
-    passwords: testPasswords,
+    passwords,
   });
   const accounts = createAccounts({
     store,
@@ -233,6 +235,7 @@ describe("password reset", () => {
     await accounts.register(grace);
     await reset.request("ada@example.com");
     const [token = ""] = tokensSentTo(mailer, "ada@example.com");
+    await reset.request("grace@example.com");
     mailer.sent.length = 0;
     attempts.count = 0;
 
@@ -243,9 +246,13 @@ describe("password reset", () => {
     const [email] = mailer.sent;
     expect(email?.to).toBe("ada@example.com");
     expect(email?.subject).toBe("Your password was changed");
-    expect(email?.text).not.toBe("");
+    expect(email?.text.toLowerCase()).toContain("password");
+    expect(email?.text.toLowerCase()).toContain("changed");
     for (const forbidden of [
       "http",
+      "://",
+      "www.",
+      "mailto:",
       "web.test",
       "reset-password",
       token,
@@ -258,6 +265,25 @@ describe("password reset", () => {
     );
     expect(logged).toEqual([]);
     expect(attempts.count).toBe(1);
+
+    await reset.request("ada@example.com");
+    const [second = ""] = tokensSentTo(mailer, "ada@example.com");
+    mailer.sent.length = 0;
+    attempts.count = 0;
+    const again = await reset.confirm(second, "another new password");
+    const login = await accounts.logIn({
+      ...ada,
+      password: "another new password",
+    });
+
+    expect(second).not.toBe("");
+    expect(second).not.toBe(token);
+    expect(again).toEqual({ ok: true, value: null });
+    expect(attempts.count).toBe(1);
+    expect(mailer.sent.map((sent) => [sent.to, sent.subject])).toEqual([
+      ["ada@example.com", "Your password was changed"],
+    ]);
+    expect(login.ok).toBe(true);
   });
 
   it("PRESET-9: an unverified user gets the same email", async () => {
@@ -327,7 +353,11 @@ describe("password reset", () => {
     /** A store whose `method` rejects once with `error`, then works. */
     const failOnce =
       (
-        method: "setPasswordHash" | "clearLoginFailures" | "findUserById",
+        method:
+          | "setPasswordHash"
+          | "clearLoginFailures"
+          | "findUserById"
+          | "takePasswordReset",
         error: Error,
       ) =>
       (inner: FakeStore): FakeStore => {
@@ -355,6 +385,14 @@ describe("password reset", () => {
                 return inner.clearLoginFailures(email);
               },
             };
+          case "takePasswordReset":
+            return {
+              ...inner,
+              async takePasswordReset(hash) {
+                once();
+                return inner.takePasswordReset(hash);
+              },
+            };
           case "findUserById":
             return {
               ...inner,
@@ -377,19 +415,32 @@ describe("password reset", () => {
       expect(logged).toEqual([]);
     });
 
-    it("PRESET-10: an expired token sends nothing", async () => {
+    it("PRESET-10: an expired token sends nothing; a newer link still works", async () => {
       const { reset, accounts, mailer, clock, attempts, logged } = setup();
       await accounts.register(ada);
       await reset.request("ada@example.com");
-      const [token = ""] = tokensSentTo(mailer, "ada@example.com");
+      clock.now = new Date("2026-12-21T12:30:00.000Z");
+      await reset.request("ada@example.com");
+      const [first = "", second = ""] = tokensSentTo(mailer, "ada@example.com");
+      mailer.sent.length = 0;
       attempts.count = 0;
 
       clock.now = new Date("2026-12-21T13:00:00.000Z");
-      const result = await reset.confirm(token, newPassword);
+      const expired = await reset.confirm(first, newPassword);
+      const afterExpired = attempts.count;
+      const loggedAfterExpired = [...logged];
+      const withOld = await accounts.logIn(ada);
+      const newer = await reset.confirm(second, newPassword);
 
-      expect(result).toEqual({ ok: false, code: "invalid_token" });
-      expect(attempts.count).toBe(0);
-      expect(logged).toEqual([]);
+      expect(second).not.toBe("");
+      expect(second).not.toBe(first);
+      expect(expired).toEqual({ ok: false, code: "invalid_token" });
+      expect(afterExpired).toBe(0);
+      expect(loggedAfterExpired).toEqual([]);
+      expect(withOld.ok).toBe(true);
+      expect(newer).toEqual({ ok: true, value: null });
+      expect(attempts.count).toBe(1);
+      expect(mailer.sent.map((sent) => sent.to)).toEqual(["ada@example.com"]);
     });
 
     it("PRESET-10: a used token sends nothing", async () => {
@@ -430,18 +481,53 @@ describe("password reset", () => {
       expect(withOld.ok).toBe(true);
     });
 
-    it("PRESET-10: a failed commit after the work sends nothing and passes the error on", async () => {
+    it("PRESET-10: a failed commit after the work sends nothing; the retry sends once", async () => {
       const error = new Error("the connection closed before COMMIT");
+      error.name = "CommitFailed";
       const { reset, accounts, mailer, attempts, logged } = setup({
-        wrapStore: (inner) => ({
-          ...inner,
-          async inOneStep<T>(work: (step: AccountStore) => Promise<T>) {
-            return inner.inOneStep<T>(async (step) => {
-              await work(step);
-              throw error;
-            });
-          },
-        }),
+        wrapStore: (inner) => {
+          let first = true;
+          return {
+            ...inner,
+            async inOneStep<T>(work: (step: AccountStore) => Promise<T>) {
+              if (!first) {
+                return inner.inOneStep<T>(work);
+              }
+              first = false;
+              return inner.inOneStep<T>(async (step) => {
+                await work(step);
+                throw error;
+              });
+            },
+          };
+        },
+      });
+      await accounts.register(ada);
+      await reset.request("ada@example.com");
+      const [token = ""] = tokensSentTo(mailer, "ada@example.com");
+      mailer.sent.length = 0;
+      attempts.count = 0;
+
+      await expect(reset.confirm(token, newPassword)).rejects.toBe(error);
+      const withOld = await accounts.logIn(ada);
+      const afterFailure = attempts.count;
+      const loggedAfterFailure = [...logged];
+      const retry = await reset.confirm(token, newPassword);
+      const withNew = await accounts.logIn({ ...ada, password: newPassword });
+
+      expect(afterFailure).toBe(0);
+      expect(loggedAfterFailure).toEqual([]);
+      expect(withOld.ok).toBe(true);
+      expect(retry).toEqual({ ok: true, value: null });
+      expect(attempts.count).toBe(1);
+      expect(mailer.sent.map((sent) => sent.to)).toEqual(["ada@example.com"]);
+      expect(withNew.ok).toBe(true);
+    });
+
+    it("PRESET-10: a failing take is not invalid_token, sends nothing; the retry sends once", async () => {
+      const error = new Error("takePasswordReset lost the database");
+      const { reset, accounts, mailer, attempts, logged } = setup({
+        wrapStore: failOnce("takePasswordReset", error),
       });
       await accounts.register(ada);
       await reset.request("ada@example.com");
@@ -450,10 +536,49 @@ describe("password reset", () => {
 
       await expect(reset.confirm(token, newPassword)).rejects.toBe(error);
       const withOld = await accounts.logIn(ada);
+      const afterFailure = attempts.count;
+      const loggedAfterFailure = [...logged];
+      const retry = await reset.confirm(token, newPassword);
 
-      expect(attempts.count).toBe(0);
-      expect(logged).toEqual([]);
+      expect(afterFailure).toBe(0);
+      expect(loggedAfterFailure).toEqual([]);
       expect(withOld.ok).toBe(true);
+      expect(retry).toEqual({ ok: true, value: null });
+      expect(attempts.count).toBe(1);
+    });
+
+    it("PRESET-10: a failing hash sends nothing; the retry sends once", async () => {
+      const error = new Error("hashPassword ran out of memory");
+      let fail = true;
+      const passwords: PasswordHasher = {
+        ...testPasswords,
+        async hashPassword(password) {
+          if (fail) {
+            fail = false;
+            throw error;
+          }
+          return testPasswords.hashPassword(password);
+        },
+      };
+      const { reset, accounts, mailer, attempts, logged } = setup({
+        passwords,
+      });
+      await accounts.register(ada);
+      await reset.request("ada@example.com");
+      const [token = ""] = tokensSentTo(mailer, "ada@example.com");
+      attempts.count = 0;
+
+      await expect(reset.confirm(token, newPassword)).rejects.toBe(error);
+      const withOld = await accounts.logIn(ada);
+      const afterFailure = attempts.count;
+      const loggedAfterFailure = [...logged];
+      const retry = await reset.confirm(token, newPassword);
+
+      expect(afterFailure).toBe(0);
+      expect(loggedAfterFailure).toEqual([]);
+      expect(withOld.ok).toBe(true);
+      expect(retry).toEqual({ ok: true, value: null });
+      expect(attempts.count).toBe(1);
     });
 
     it("PRESET-10: a failing clear sends nothing; the retry sends once", async () => {
@@ -581,6 +706,72 @@ describe("password reset", () => {
       expect(run.logged).toEqual([
         "A password changed email failed: unknown error",
       ]);
+    });
+
+    it("PRESET-11: a plain object with a name is logged as unknown error", async () => {
+      const run = await confirmWhileHeld({
+        name: "ada@example.com",
+        message: "refused",
+      });
+
+      expect(run.result).toEqual({ ok: true, value: null });
+      expect(run.withNew.ok).toBe(true);
+      expect(run.attempts.count).toBe(1);
+      expect(run.logged).toEqual([
+        "A password changed email failed: unknown error",
+      ]);
+    });
+
+    it("PRESET-11: the send starts after the step ended and is awaited", async () => {
+      const stepEnded = { value: false };
+      const { reset, accounts, mailer, attempts, logged, behaviour } = setup({
+        wrapStore: (inner) => ({
+          ...inner,
+          async inOneStep<T>(work: (step: AccountStore) => Promise<T>) {
+            const result = await inner.inOneStep<T>(work);
+            stepEnded.value = true;
+            return result;
+          },
+        }),
+      });
+      await accounts.register(ada);
+      await reset.request("ada@example.com");
+      const [token = ""] = tokensSentTo(mailer, "ada@example.com");
+      attempts.count = 0;
+      stepEnded.value = false;
+      const calls: boolean[] = [];
+      let refuse: (reason: unknown) => void = () => undefined;
+      behaviour.send = () => {
+        calls.push(stepEnded.value);
+        return new Promise<void>((_resolve, reject) => {
+          refuse = reject;
+        });
+      };
+
+      let settled = false;
+      const pending = reset.confirm(token, newPassword).finally(() => {
+        settled = true;
+      });
+      await vi.waitFor(() => {
+        expect(calls).toHaveLength(1);
+      });
+      for (let turn = 0; turn < 5; turn += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      const withNew = await accounts.logIn({ ...ada, password: newPassword });
+      const withOld = await accounts.logIn(ada);
+      const state = { settled, logged: [...logged] };
+      const error = new Error("554 refused ada@example.com");
+      error.name = "MailRejected";
+      refuse(error);
+      const result = await pending;
+
+      expect(calls).toEqual([true]);
+      expect(withNew.ok).toBe(true);
+      expect(withOld).toEqual({ ok: false, code: "invalid_credentials" });
+      expect(state).toEqual({ settled: false, logged: [] });
+      expect(result).toEqual({ ok: true, value: null });
+      expect(logged).toEqual(["A password changed email failed: MailRejected"]);
     });
   });
 });
